@@ -13,7 +13,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x192841, 0.04);
+scene.fog = new THREE.FogExp2(0x021945, 0.04);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
 camera.position.set(0, 0, 12);
 
