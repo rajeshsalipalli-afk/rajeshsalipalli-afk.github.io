@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin Panel | Rajesh Salipalli</title>
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#021945">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+
+<!-- LOCK SCREEN -->
+<section id="lock" class="lock">
+  <div class="lock-card">
+    <img src="https://static.wixstatic.com/media/a72cd6_10d1fd1ca7ac47bda18bb01c43d253e7~mv2.png/v1/fit/w_240,h_100,q_90/logo.png" alt="Rajesh Salipalli logo" width="110" height="45">
+    <h1>Admin Panel</h1>
+
+    <form id="setupForm" class="hidden" autocomplete="off">
+      <p class="muted">First time on this device. Paste the <b>Client Secret</b> from your Wix dashboard (Settings &rarr; Headless Settings), then choose a PIN for this device.</p>
+      <label>Wix Client Secret<input name="secret" type="password" required autocomplete="off" spellcheck="false"></label>
+      <label>Choose a PIN (6+ characters)<input name="pin" type="password" required minlength="6" autocomplete="new-password"></label>
+      <label>Repeat PIN<input name="pin2" type="password" required minlength="6" autocomplete="new-password"></label>
+      <button class="btn gold" type="submit">Unlock &amp; remember this device</button>
+      <a class="small" href="https://manage.wix.com/dashboard/0cfc4f9d-ac6d-4f45-9c9b-3230c319b30f/oauth-apps-settings" target="_blank" rel="noopener">Open Headless Settings in Wix &nearr;</a>
+    </form>
+
+    <form id="pinForm" class="hidden" autocomplete="off">
+      <p class="muted">Enter your PIN to open the panel.</p>
+      <label>PIN<input name="pin" type="password" required autocomplete="current-password"></label>
+      <button class="btn gold" type="submit">Unlock</button>
+      <button class="link small" type="button" id="forgetBtn">Forget this device</button>
+    </form>
+    <p id="lockMsg" class="msg" role="status" aria-live="polite"></p>
+  </div>
+</section>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="brand"><img src="https://static.wixstatic.com/media/a72cd6_10d1fd1ca7ac47bda18bb01c43d253e7~mv2.png/v1/fit/w_240,h_100,q_90/logo.png" alt="" width="84" height="34"><b>Admin</b></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="blog" class="on">&#9998; Blog</button>
+      <button role="tab" data-tab="email">&#9993; Emailers</button>
+      <button role="tab" data-tab="social">&#128227; Social</button>
+      <button role="tab" data-tab="enq">&#128203; Enquiries <span id="enqBadge" class="badge hidden"></span></button>
+    </nav>
+    <div class="top-r"><a href="/index.html" target="_blank" rel="noopener" class="small">View site &nearr;</a><button class="btn ghost sm" id="lockBtn">Lock</button></div>
+  </header>
+
+  <main>
+  <!-- BLOG -->
+  <section class="tab" id="tab-blog">
+    <div class="grid2">
+      <div class="panel">
+        <h2>New article</h2>
+        <form id="blogForm">
+          <label>Title *<input name="title" required maxlength="200"></label>
+          <label>Short summary (shows on blog cards)<textarea name="excerpt" rows="2" maxlength="500"></textarea></label>
+          <div class="img-pick" data-for="blogCover">
+            <span class="lbl">Cover image</span>
+            <div class="img-row"><input type="file" accept="image/*" class="img-file"><span class="or">or</span><input type="url" placeholder="Paste image URL" class="img-url"></div>
+            <img class="img-prev hidden" alt="Cover preview">
+          </div>
+          <label>Article text *
+            <textarea name="body" rows="14" required placeholder="Write normally. Blank line = new paragraph.&#10;## Heading&#10;- bullet point&#10;**bold**  [link text](https://...)"></textarea>
+          </label>
+          <div class="row2">
+            <label>Category<select name="category"><option value="">None</option></select></label>
+            <label>Tags (comma separated)<input name="tags" placeholder="branding, packaging"></label>
+          </div>
+          <div class="actions">
+            <button class="btn ghost" type="button" id="blogPreviewBtn">Preview</button>
+            <button class="btn ghost" type="submit" data-mode="draft">Save draft</button>
+            <button class="btn gold" type="submit" data-mode="publish">Publish now</button>
+          </div>
+          <p class="msg" id="blogMsg" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Articles</h2><button class="btn ghost sm" id="blogRefresh">Refresh</button></div>
+        <div id="blogPreview" class="preview hidden"></div>
+        <ul class="list" id="blogList"><li class="muted">Loading…</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- EMAIL -->
+  <section class="tab hidden" id="tab-email">
+    <div class="grid2">
+      <div class="panel">
+        <div class="panel-head"><h2>New emailer</h2><span class="pill" id="emailQuota">…</span></div>
+        <form id="emailForm">
+          <label>Subject line *<input name="subject" required maxlength="200"></label>
+          <label>Preview text (shown after the subject in the inbox)<input name="preheader" maxlength="200"></label>
+          <label>Headline<input name="headline" maxlength="200"></label>
+          <div class="img-pick" data-for="emailImg">
+            <span class="lbl">Banner image</span>
+            <div class="img-row"><input type="file" accept="image/*" class="img-file"><span class="or">or</span><input type="url" placeholder="Paste image URL" class="img-url"></div>
+            <img class="img-prev hidden" alt="Banner preview">
+          </div>
+          <label>Message *<textarea name="body" rows="9" required placeholder="Hi there,&#10;&#10;Write your message. Blank line = new paragraph. **bold**, [link](https://...) and - bullets work."></textarea></label>
+          <div class="row2">
+            <label>Button text<input name="ctaText" placeholder="Book a free call"></label>
+            <label>Button link<input name="ctaUrl" type="url" placeholder="https://..."></label>
+          </div>
+          <fieldset class="aud"><legend>Send to</legend>
+            <label><input type="radio" name="aud" value="subscribers" checked> Email subscribers <small data-count="subscribers"></small></label>
+            <label><input type="radio" name="aud" value="enquiries"> Everyone who sent an enquiry <small data-count="enquiries"></small></label>
+            <label><input type="radio" name="aud" value="all"> All contacts <small data-count="all"></small></label>
+          </fieldset>
+          <div class="row2">
+            <label>Send a test to<input name="testTo" type="email" value="rajesh.salipalli@gmail.com"></label>
+            <div class="end"><button class="btn ghost" type="button" id="emailTestBtn">Send test</button></div>
+          </div>
+          <div class="actions">
+            <button class="btn ghost" type="button" id="emailPreviewBtn">Preview</button>
+            <button class="btn gold" type="submit">Send emailer</button>
+          </div>
+          <p class="msg" id="emailMsg" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Preview</h2></div>
+        <iframe id="emailFrame" title="Email preview" sandbox=""></iframe>
+        <div class="panel-head" style="margin-top:22px"><h2>Sent emailers</h2><button class="btn ghost sm" id="emailRefresh">Refresh</button></div>
+        <ul class="list" id="emailList"><li class="muted">Loading…</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SOCIAL -->
+  <section class="tab hidden" id="tab-social">
+    <div class="grid2">
+      <div class="panel">
+        <div class="panel-head"><h2>Post everywhere</h2><span class="pill" id="socialQuota">…</span></div>
+        <form id="socialForm">
+          <label>Post text *<textarea name="caption" rows="6" required maxlength="2200" placeholder="What do you want to share?"></textarea></label>
+          <div class="row2">
+            <label>Idea for AI caption<input name="idea" placeholder="e.g. New packaging project for a millet snack brand"></label>
+            <div class="end"><button class="btn ghost" type="button" id="aiCaptionBtn">&#10024; Write with AI</button></div>
+          </div>
+          <label>Link (optional)<input name="link" type="url" placeholder="https://rajeshsalipalli-afk.github.io/blog.html"></label>
+          <div class="img-pick" data-for="socialImg">
+            <span class="lbl">Image (needed for Instagram, Pinterest, TikTok)</span>
+            <div class="img-row"><input type="file" accept="image/*" class="img-file"><span class="or">or</span><input type="url" placeholder="Paste image URL" class="img-url"></div>
+            <img class="img-prev hidden" alt="Post image preview">
+          </div>
+          <div class="actions">
+            <button class="btn gold big" type="submit">&#9889; Post to all switched-on platforms</button>
+          </div>
+          <p class="msg" id="socialMsg" role="status" aria-live="polite"></p>
+          <ul class="results" id="socialResults"></ul>
+        </form>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Platforms</h2><button class="btn ghost sm" id="socialRefresh">Refresh</button></div>
+        <p class="muted small">Switch a platform on to include it in one-click posting. Connected platforms post directly through Wix; X opens a ready-to-send window.</p>
+        <div id="platforms" class="platforms"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ENQUIRIES -->
+  <section class="tab hidden" id="tab-enq">
+    <div class="panel wide">
+      <div class="panel-head">
+        <h2>Client enquiries</h2>
+        <div class="filters">
+          <input type="search" id="enqSearch" placeholder="Search name, email, company, message">
+          <select id="enqType"><option value="">All types</option><option>Design</option><option>Marketing</option><option>Design + Marketing</option></select>
+          <button class="btn ghost sm" id="enqRefresh">Refresh</button>
+          <button class="btn ghost sm" id="enqCsv">Download CSV</button>
+        </div>
+      </div>
+      <div class="stats" id="enqStats"></div>
+      <div class="table-wrap">
+        <table id="enqTable">
+          <thead><tr><th>Date</th><th>Name</th><th>Email</th><th>Phone</th><th>Company</th><th>Type</th><th>Services</th><th>Budget</th><th>Message</th><th>News</th><th></th></tr></thead>
+          <tbody><tr><td colspan="11" class="muted">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="actions"><button class="btn ghost sm hidden" id="enqMore">Load more</button></div>
+    </div>
+  </section>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<dialog id="confirmDlg"><form method="dialog"><p id="confirmText"></p><div class="actions"><button class="btn ghost" value="no">Cancel</button><button class="btn gold" value="yes">Yes, go ahead</button></div></form></dialog>
+
+<script type="module" src="/js/admin.js"></script>
+</body>
+</html>

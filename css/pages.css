@@ -155,3 +155,18 @@ section.has-pose .wrap{position:relative}
 .cta-band .card.cta-pose{grid-template-columns:300px 1fr auto;margin-top:150px}
 .pose-cta{width:300px;margin:-230px 0 -36px}
 @media (max-width:980px){.cta-band .card.cta-pose{grid-template-columns:1fr;margin-top:210px}.pose-cta{width:250px;margin:-200px 0 0}}
+/* enquiry form (Wix Forms) */
+.enquire-sec .sec-head p{max-width:620px;margin:12px auto 0}
+.enq-card{margin-top:30px}
+.enq-card fieldset{border:0;display:flex;flex-wrap:wrap;gap:10px}
+.enq-card legend{font-size:.88rem;color:var(--muted);margin-bottom:8px;width:100%}
+.enq-seg label,.enq-chips label{flex-direction:row;cursor:pointer}
+.enq-seg input,.enq-chips input{position:absolute;opacity:0;pointer-events:none}
+.enq-seg span,.enq-chips span{display:inline-block;padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--text);font-size:.88rem;transition:all .2s}
+.enq-seg input:checked+span,.enq-chips input:checked+span{border-color:var(--gold);background:rgba(245,184,28,.14);color:var(--gold2)}
+.enq-seg input:focus-visible+span,.enq-chips input:focus-visible+span{outline:2px solid var(--gold);outline-offset:2px}
+.enq-check{flex-direction:row!important;align-items:center;gap:10px!important;cursor:pointer}
+.enq-check input{width:18px;height:18px;accent-color:var(--gold)}
+.enq-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.enq-msg{font-size:.92rem}
+.enq-msg.ok{color:#7ee2a8}.enq-msg.err{color:#ff9a8a}

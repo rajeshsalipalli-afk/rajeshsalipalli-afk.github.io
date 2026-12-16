@@ -1,0 +1,567 @@
+// Admin panel for Rajesh Salipalli's site.
+// Every action runs as the site owner through Wix's OAuth client-credentials flow.
+// The client secret never ships in this file: the owner pastes it once per device,
+// and it is kept in this browser only, encrypted with the owner's PIN (AES-GCM + PBKDF2).
+
+const CLIENT_ID = "8d8d19b7-dff6-41e0-af2a-b74f9b4e8a10";
+const SITE_ID = "0cfc4f9d-ac6d-4f45-9c9b-3230c319b30f";
+const FORM_ID = "f8e1f202-51ba-4698-becf-96aeb5ebce4c";
+const API = "https://www.wixapis.com";
+const PUBLIC_SITE = "https://rajeshsalipalli-afk.github.io";
+const VAULT_KEY = "rs-admin-vault-v1";
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtDate = (d) => d ? new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 3800); }
+function setMsg(el, t, ok = true) { el.textContent = t; el.className = "msg " + (ok ? "ok" : "err"); }
+function ask(text) { const d = $("#confirmDlg"); $("#confirmText").textContent = text; d.showModal(); return new Promise((r) => d.addEventListener("close", () => r(d.returnValue === "yes"), { once: true })); }
+
+/* ---------------- vault (secret encrypted with PIN) ---------------- */
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = (u8) => btoa(String.fromCharCode(...new Uint8Array(u8)));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function deriveKey(pin, salt) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 250000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function saveVault(secret, pin) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(pin, salt);
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(secret));
+  localStorage.setItem(VAULT_KEY, JSON.stringify({ s: b64(salt), i: b64(iv), c: b64(ct) }));
+}
+async function openVault(pin) {
+  const v = JSON.parse(localStorage.getItem(VAULT_KEY) || "null");
+  if (!v) throw new Error("No saved secret on this device.");
+  const key = await deriveKey(pin, unb64(v.s));
+  try { return dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.i) }, key, unb64(v.c))); }
+  catch { throw new Error("Wrong PIN."); }
+}
+
+/* ---------------- auth + API ---------------- */
+let SECRET = null, TOKEN = null, TOKEN_EXP = 0;
+async function token() {
+  if (TOKEN && Date.now() < TOKEN_EXP - 60000) return TOKEN;
+  const r = await fetch(API + "/oauth2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grant_type: "client_credentials", client_id: CLIENT_ID, client_secret: SECRET })
+  });
+  if (!r.ok) throw new Error(r.status === 401 || r.status === 400 ? "Wix rejected the client secret. Generate a new one in Headless Settings and try again." : "Wix sign-in failed (" + r.status + ").");
+  const j = await r.json();
+  TOKEN = j.access_token; TOKEN_EXP = Date.now() + (j.expires_in || 14400) * 1000;
+  return TOKEN;
+}
+async function api(path, { method = "GET", body, query } = {}) {
+  const url = new URL(path, API);
+  for (const [k, v] of Object.entries(query || {})) for (const x of [].concat(v)) url.searchParams.append(k, String(x));
+  const r = await fetch(url, { method, headers: { Authorization: await token(), "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!r.ok) {
+    let m = ""; try { const j = await r.json(); m = j.message || j.details?.applicationError?.description || j.details?.applicationError?.code || ""; } catch {}
+    const e = new Error(m || method + " " + url.pathname + " failed (" + r.status + ")"); e.status = r.status; throw e;
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+/* ---------------- lock screen ---------------- */
+function showLock() {
+  $("#app").classList.add("hidden"); $("#lock").classList.remove("hidden");
+  const has = !!localStorage.getItem(VAULT_KEY);
+  $("#setupForm").classList.toggle("hidden", has); $("#pinForm").classList.toggle("hidden", !has);
+  (has ? $("#pinForm input") : $("#setupForm input")).focus();
+}
+async function unlock(secret) {
+  SECRET = secret; TOKEN = null;
+  await token(); // proves the secret works before showing anything
+  $("#lock").classList.add("hidden"); $("#app").classList.remove("hidden");
+  $$("#lock input").forEach((i) => (i.value = ""));
+  boot();
+}
+$("#setupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target), msg = $("#lockMsg");
+  if (f.get("pin") !== f.get("pin2")) return setMsg(msg, "The two PINs don't match.", false);
+  setMsg(msg, "Checking with Wix…");
+  try { await unlock(f.get("secret").trim()); await saveVault(SECRET, f.get("pin")); setMsg(msg, ""); }
+  catch (err) { SECRET = null; setMsg(msg, err.message, false); }
+});
+$("#pinForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("#lockMsg"); setMsg(msg, "Unlocking…");
+  try { await unlock(await openVault(new FormData(e.target).get("pin"))); setMsg(msg, ""); }
+  catch (err) { SECRET = null; setMsg(msg, err.message, false); }
+});
+$("#forgetBtn").addEventListener("click", async () => { if (await ask("Remove the saved secret from this device? You'll need to paste it again next time.")) { localStorage.removeItem(VAULT_KEY); showLock(); } });
+$("#lockBtn").addEventListener("click", () => { SECRET = null; TOKEN = null; showLock(); });
+let idle; const resetIdle = () => { clearTimeout(idle); idle = setTimeout(() => { if (SECRET) { SECRET = null; TOKEN = null; showLock(); toast("Locked after 30 minutes of inactivity."); } }, 30 * 60000); };
+["click", "keydown"].forEach((ev) => addEventListener(ev, resetIdle));
+
+/* ---------------- tabs ---------------- */
+const loaded = {};
+function openTab(name) {
+  $$(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  $$(".tab").forEach((t) => t.classList.toggle("hidden", t.id !== "tab-" + name));
+  if (!loaded[name]) { loaded[name] = true; ({ blog: initBlog, email: initEmail, social: initSocial, enq: initEnq })[name](); }
+  location.hash = name;
+}
+$$(".tabs button").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
+function boot() {
+  Object.keys(loaded).forEach((k) => delete loaded[k]);
+  resetIdle();
+  const want = location.hash.slice(1);
+  openTab(["blog", "email", "social", "enq"].includes(want) ? want : "blog");
+  loadEnquiries(true).catch(() => {}); // badge count
+}
+
+/* ---------------- text helpers (simple markdown) ---------------- */
+function inlineToHtml(t) {
+  return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" style="color:#c8900a">$1</a>');
+}
+function blocks(text) {
+  const out = []; let para = [], list = null;
+  const flushP = () => { if (para.length) { out.push({ t: "p", text: para.join(" ") }); para = []; } };
+  const flushL = () => { if (list) { out.push({ t: "ul", items: list }); list = null; } };
+  for (const raw of text.replace(/\r/g, "").split("\n")) {
+    const line = raw.trim();
+    if (!line) { flushP(); flushL(); continue; }
+    let m;
+    if ((m = line.match(/^(#{2,3})\s+(.*)/))) { flushP(); flushL(); out.push({ t: "h", level: m[1].length, text: m[2] }); }
+    else if ((m = line.match(/^[-*•]\s+(.*)/))) { flushP(); (list ||= []).push(m[1]); }
+    else { flushL(); para.push(line); }
+  }
+  flushP(); flushL(); return out;
+}
+function textNodes(t) { // **bold** and [link](url) -> Ricos TEXT nodes
+  const nodes = []; const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:[^)\s]+)\)/g; let last = 0, m;
+  const push = (text, decorations = []) => text && nodes.push({ type: "TEXT", id: "", nodes: [], textData: { text, decorations } });
+  while ((m = re.exec(t))) {
+    push(t.slice(last, m.index));
+    if (m[1]) push(m[1], [{ type: "BOLD", fontWeightValue: 700 }]);
+    else push(m[2], [{ type: "LINK", linkData: { link: { url: m[3], target: "BLANK" } } }]);
+    last = re.lastIndex;
+  }
+  push(t.slice(last)); return nodes.length ? nodes : [{ type: "TEXT", id: "", nodes: [], textData: { text: "", decorations: [] } }];
+}
+const para = (t) => ({ type: "PARAGRAPH", id: "", nodes: textNodes(t), paragraphData: {} });
+function toRicos(text) {
+  return { nodes: blocks(text).map((b) => b.t === "p" ? para(b.text)
+    : b.t === "h" ? { type: "HEADING", id: "", nodes: textNodes(b.text), headingData: { level: b.level } }
+    : { type: "BULLETED_LIST", id: "", nodes: b.items.map((i) => ({ type: "LIST_ITEM", id: "", nodes: [para(i)] })) }) };
+}
+function toHtml(text, pStyle = "") {
+  return blocks(text).map((b) => b.t === "p" ? `<p style="${pStyle}">${inlineToHtml(b.text)}</p>`
+    : b.t === "h" ? `<h${b.level} style="font-family:Arial,sans-serif;color:#021945;margin:22px 0 8px">${inlineToHtml(b.text)}</h${b.level}>`
+    : `<ul style="${pStyle}">${b.items.map((i) => `<li>${inlineToHtml(i)}</li>`).join("")}</ul>`).join("\n");
+}
+
+/* ---------------- media (upload or import into Wix Media) ---------------- */
+async function waitReady(file) {
+  for (let i = 0; i < 12 && file.operationStatus === "PENDING"; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    try { file = (await api("/site-media/v1/files/" + encodeURIComponent(file.id))).file || file; } catch { break; }
+  }
+  return file;
+}
+async function mediaFromPicker(box) {
+  if (box._media) return box._media;
+  const f = box.querySelector(".img-file").files[0], url = box.querySelector(".img-url").value.trim();
+  let file = null;
+  if (f) {
+    const { uploadUrl } = await api("/site-media/v1/files/generate-upload-url", { method: "POST", body: { mimeType: f.type || "image/jpeg", fileName: f.name } });
+    const r = await fetch(uploadUrl + (uploadUrl.includes("?") ? "&" : "?") + "filename=" + encodeURIComponent(f.name), { method: "PUT", headers: { "Content-Type": f.type || "image/jpeg" }, body: f });
+    if (!r.ok) throw new Error("Image upload failed (" + r.status + ").");
+    file = (await r.json()).file;
+  } else if (url) {
+    if (/static\.wixstatic\.com\/media\//.test(url)) {
+      const id = url.split("/media/")[1].split("/")[0];
+      return (box._media = { id, url: "https://static.wixstatic.com/media/" + id });
+    }
+    file = (await api("/site-media/v1/files/import", { method: "POST", body: { url, mediaType: "IMAGE", displayName: url.split("/").pop().split("?")[0] || "image.jpg" } })).file;
+  } else return null;
+  file = await waitReady(file);
+  return (box._media = { id: file.id, url: file.url || "https://static.wixstatic.com/media/" + file.id });
+}
+$$(".img-pick").forEach((box) => {
+  const prev = box.querySelector(".img-prev");
+  const show = (src) => { prev.src = src || ""; prev.classList.toggle("hidden", !src); };
+  box.querySelector(".img-file").addEventListener("change", (e) => { box._media = null; const f = e.target.files[0]; box.querySelector(".img-url").value = ""; show(f ? URL.createObjectURL(f) : ""); });
+  box.querySelector(".img-url").addEventListener("input", (e) => { box._media = null; box.querySelector(".img-file").value = ""; show(e.target.value.trim()); });
+  box._reset = () => { box._media = null; box.querySelector(".img-file").value = ""; box.querySelector(".img-url").value = ""; show(""); };
+});
+const pick = (name) => $(`.img-pick[data-for="${name}"]`);
+
+/* ================= BLOG ================= */
+let MEMBER_ID = null;
+async function initBlog() {
+  try {
+    const [cats, mem] = await Promise.all([api("/blog/v3/categories", { query: { "paging.limit": 100 } }), api("/members/v1/members", { query: { fieldsets: "PUBLIC", "paging.limit": 1 } })]);
+    const sel = $("#blogForm select[name=category]");
+    (cats.categories || []).forEach((c) => sel.insertAdjacentHTML("beforeend", `<option value="${esc(c.id)}">${esc(c.label)}</option>`));
+    MEMBER_ID = mem.members?.[0]?.id || null;
+  } catch (e) { setMsg($("#blogMsg"), "Couldn't load blog settings: " + e.message, false); }
+  loadPosts();
+}
+async function loadPosts() {
+  const ul = $("#blogList"); ul.innerHTML = '<li class="muted">Loading…</li>';
+  try {
+    const [live, drafts] = await Promise.all([
+      api("/blog/v3/posts/query", { method: "POST", body: { query: { sort: [{ fieldName: "firstPublishedDate", order: "DESC" }], paging: { limit: 30 } } } }),
+      api("/blog/v3/draft-posts/query", { method: "POST", body: { query: {} } })
+    ]);
+    const rows = [
+      ...(drafts.draftPosts || []).map((d) => ({ id: d.id, title: d.title || "(untitled)", date: d.editedDate, draft: true, memberId: d.memberId })),
+      ...(live.posts || []).map((p) => ({ id: p.id, title: p.title, date: p.firstPublishedDate, slug: p.slug }))
+    ];
+    ul.innerHTML = rows.length ? rows.map((r) => `<li><div><b>${esc(r.title)}</b><small>${r.draft ? "Draft, edited " : "Published "}${fmtDate(r.date)}</small></div><div class="acts">${r.draft
+      ? `<span class="tag draft">Draft</span><button class="btn ghost sm" data-pub="${esc(r.id)}" data-mem="${esc(r.memberId || "")}">Publish</button>`
+      : `<span class="tag live">Live</span><a class="btn ghost sm" target="_blank" rel="noopener" href="/post.html?slug=${encodeURIComponent(r.slug)}">View</a><button class="btn ghost sm" data-share="${esc(r.title)}" data-slug="${esc(r.slug)}">Share</button>`}</div></li>`).join("")
+      : '<li class="muted">No articles yet.</li>';
+  } catch (e) { ul.innerHTML = `<li class="muted">Couldn't load articles: ${esc(e.message)}</li>`; }
+}
+$("#blogList").addEventListener("click", async (e) => {
+  const pub = e.target.closest("[data-pub]"), share = e.target.closest("[data-share]");
+  if (pub) {
+    if (!(await ask("Publish this draft on your blog now?"))) return;
+    pub.disabled = true;
+    try { await api("/blog/v3/draft-posts/" + pub.dataset.pub, { method: "PATCH", body: { draftPost: { id: pub.dataset.pub, memberId: pub.dataset.mem || MEMBER_ID }, action: "UPDATE_PUBLISH" } }); toast("Published."); setTimeout(loadPosts, 2500); }
+    catch (err) { toast("Publish failed: " + err.message); pub.disabled = false; }
+  }
+  if (share) {
+    const f = $("#socialForm");
+    openTab("social");
+    f.caption.value = "New on the blog: " + share.dataset.share;
+    f.link.value = PUBLIC_SITE + "/post.html?slug=" + encodeURIComponent(share.dataset.slug);
+    toast("Post text and link added. Add an image and press Post.");
+  }
+});
+$("#blogRefresh").addEventListener("click", loadPosts);
+$("#blogPreviewBtn").addEventListener("click", () => {
+  const f = $("#blogForm"), box = $("#blogPreview"), prev = pick("blogCover").querySelector(".img-prev");
+  box.innerHTML = (prev.classList.contains("hidden") ? "" : `<img src="${esc(prev.src)}" alt="">`) + `<h1>${esc(f.title.value || "Untitled")}</h1>` +
+    (f.excerpt.value ? `<p class="muted">${esc(f.excerpt.value)}</p>` : "") +
+    blocks(f.body.value).map((b) => b.t === "p" ? `<p>${inlineToHtml(b.text)}</p>` : b.t === "h" ? `<h2>${inlineToHtml(b.text)}</h2>` : `<ul>${b.items.map((i) => `<li>${inlineToHtml(i)}</li>`).join("")}</ul>`).join("");
+  box.classList.remove("hidden"); box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+$("#blogForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, msg = $("#blogMsg"), publish = e.submitter?.dataset.mode === "publish";
+  if (publish && !(await ask("Publish \"" + f.title.value + "\" on your blog now?"))) return;
+  const btns = $$("button", f); btns.forEach((b) => (b.disabled = true));
+  try {
+    if (!MEMBER_ID) throw new Error("No blog author found on the site.");
+    setMsg(msg, "Preparing…");
+    const cover = await mediaFromPicker(pick("blogCover"));
+    const tagIds = [];
+    for (const label of f.tags.value.split(",").map((s) => s.trim()).filter(Boolean)) {
+      const t = await api("/blog/v3/tags", { method: "POST", body: { label } }); if (t.tag?.id) tagIds.push(t.tag.id);
+    }
+    const draftPost = { title: f.title.value.trim(), memberId: MEMBER_ID, richContent: toRicos(f.body.value), commentingEnabled: true, language: "en" };
+    if (f.excerpt.value.trim()) draftPost.excerpt = f.excerpt.value.trim();
+    if (f.category.value) draftPost.categoryIds = [f.category.value];
+    if (tagIds.length) draftPost.tagIds = tagIds;
+    if (cover) draftPost.media = { wixMedia: { image: { id: cover.id } }, displayed: true, custom: true };
+    setMsg(msg, publish ? "Publishing…" : "Saving draft…");
+    const r = await api("/blog/v3/draft-posts", { method: "POST", body: { draftPost, publish, fieldsets: ["URL"] } });
+    setMsg(msg, publish ? "Published! It shows on your blog within a few seconds." : "Draft saved. Publish it from the list when ready.");
+    f.reset(); pick("blogCover")._reset(); $("#blogPreview").classList.add("hidden");
+    setTimeout(loadPosts, 2500);
+    return r;
+  } catch (err) { setMsg(msg, "Couldn't save: " + err.message, false); }
+  finally { btns.forEach((b) => (b.disabled = false)); }
+});
+
+/* ================= EMAIL ================= */
+async function initEmail() {
+  try {
+    const a = (await api("/email-marketing/v1/account-details")).accountDetails;
+    const q = a.package?.monthlyQuotaAllocation?.emails, used = a.quotaPeriod?.quotaUsage?.emails ?? 0;
+    $("#emailQuota").textContent = (a.status === "ACTIVE" ? "" : a.status + " · ") + (q > 0 ? `${used} / ${q} emails used this month` : `${used} emails sent this month`);
+  } catch (e) { $("#emailQuota").textContent = "Quota unavailable"; }
+  countAudiences(); loadCampaigns(); renderEmail();
+}
+async function countAudiences() {
+  const set = (k, n) => { const el = $(`[data-count="${k}"]`); if (el) el.textContent = n == null ? "" : `(${n})`; };
+  try { set("subscribers", (await api("/contacts/v5/contacts/count", { method: "POST", body: { filter: { "email.subscriptionStatus.status": "SUBSCRIBED" } } })).count); } catch { set("subscribers", null); }
+  try { set("all", (await api("/contacts/v5/contacts/count", { method: "POST", body: {} })).count); } catch { set("all", null); }
+  try { set("enquiries", (await enquiryContactIds()).length); } catch { set("enquiries", null); }
+}
+async function enquiryContactIds() {
+  const ids = new Set(); let cursor = null;
+  do {
+    const q = cursor ? { cursorPaging: { limit: 100, cursor } } : { filter: { namespace: "wix.form_app.form", formId: FORM_ID }, cursorPaging: { limit: 100 } };
+    const r = await api("/form-submission-service/v4/submissions/namespace/query", { method: "POST", body: { query: q } });
+    (r.submissions || []).forEach((s) => s.contactId && ids.add(s.contactId));
+    cursor = r.metadata?.hasNext ? r.metadata.cursors?.next : null;
+  } while (cursor);
+  return [...ids];
+}
+async function audienceIds(kind) {
+  if (kind === "enquiries") return enquiryContactIds();
+  const ids = []; let cursor = null;
+  const filter = kind === "subscribers" ? { "email.subscriptionStatus.status": "SUBSCRIBED" } : undefined;
+  do {
+    const search = cursor ? { cursorPaging: { limit: 100, cursor } } : { cursorPaging: { limit: 100 }, ...(filter ? { filter } : {}) };
+    const r = await api("/contacts/v5/contacts/search", { method: "POST", body: { search } });
+    (r.contacts || []).forEach((c) => c.email?.email && ids.push(c.id));
+    cursor = r.pagingMetadata?.hasNext ? r.pagingMetadata.cursors?.next : null;
+  } while (cursor);
+  return ids;
+}
+function emailHtml(v, imgUrl) {
+  const p = "font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#2b3445;margin:0 0 14px";
+  return `<!doctype html><html><body style="margin:0;background:#eef1f7"><span style="display:none;max-height:0;overflow:hidden">${esc(v.preheader || "")}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f7;padding:24px 0"><tr><td align="center">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden">
+<tr><td style="background:#021945;padding:22px 32px"><img src="https://static.wixstatic.com/media/a72cd6_10d1fd1ca7ac47bda18bb01c43d253e7~mv2.png/v1/fit/w_240,h_100,q_90/logo.png" width="110" alt="Rajesh Salipalli" style="display:block"></td></tr>
+${imgUrl ? `<tr><td><img src="${esc(imgUrl)}" width="640" alt="" style="display:block;width:100%;height:auto"></td></tr>` : ""}
+<tr><td style="padding:30px 32px 10px">${v.headline ? `<h1 style="font-family:Arial,sans-serif;font-size:26px;line-height:1.25;color:#021945;margin:0 0 16px">${esc(v.headline)}</h1>` : ""}
+${toHtml(v.body, p)}
+${v.ctaText && v.ctaUrl ? `<p style="margin:24px 0 10px"><a href="${esc(v.ctaUrl)}" style="display:inline-block;background:#f5b81c;color:#111111;font-family:Arial,sans-serif;font-weight:bold;font-size:16px;text-decoration:none;padding:14px 28px;border-radius:999px">${esc(v.ctaText)}</a></p>` : ""}
+</td></tr>
+<tr><td style="padding:22px 32px 28px;border-top:1px solid #e6e9f0;font-family:Arial,sans-serif;font-size:13px;color:#7a8499">Rajesh Salipalli · Creative Head, Designer &amp; Marketing Head<br><a href="${PUBLIC_SITE}" style="color:#c8900a">${PUBLIC_SITE.replace("https://", "")}</a> · +91 97005 01564</td></tr>
+</table></td></tr></table></body></html>`;
+}
+function emailValues() { const f = $("#emailForm"); return Object.fromEntries(["subject", "preheader", "headline", "body", "ctaText", "ctaUrl"].map((k) => [k, f[k].value.trim()])); }
+function renderEmail() {
+  const prev = pick("emailImg").querySelector(".img-prev");
+  $("#emailFrame").srcdoc = emailHtml({ ...emailValues(), body: $("#emailForm").body.value || "Your message shows here." }, prev.classList.contains("hidden") ? "" : prev.src);
+}
+$("#emailPreviewBtn").addEventListener("click", renderEmail);
+let pendingRender; $("#emailForm").addEventListener("input", () => { clearTimeout(pendingRender); pendingRender = setTimeout(renderEmail, 500); });
+let lastCampaign = null; // reuse the same draft for tests and the final send when nothing changed
+async function buildCampaign() {
+  const v = emailValues();
+  if (!v.subject || !v.body) throw new Error("Add a subject and a message first.");
+  const img = await mediaFromPicker(pick("emailImg"));
+  const html = emailHtml(v, img?.url);
+  const sig = JSON.stringify([v, img?.url]);
+  if (lastCampaign && lastCampaign.sig === sig) return lastCampaign.id;
+  const r = await api("/email-marketing/v1/campaigns", { method: "POST", body: { composer: { composerDataJson: JSON.stringify({ html }) }, campaignEditorType: { value: "HTML" }, emailSubject: v.subject, emailPreheader: v.preheader || undefined } });
+  lastCampaign = { id: r.campaign.campaignId, sig };
+  return lastCampaign.id;
+}
+$("#emailTestBtn").addEventListener("click", async (e) => {
+  const msg = $("#emailMsg"), to = $("#emailForm").testTo.value.trim();
+  if (!to) return setMsg(msg, "Add an email address for the test.", false);
+  e.target.disabled = true; setMsg(msg, "Sending test…");
+  try { const id = await buildCampaign(); await api(`/email-marketing/v1/campaigns/${id}/test`, { method: "POST", body: { toEmailAddress: to, emailSubject: emailValues().subject } }); setMsg(msg, "Test sent to " + to + "."); }
+  catch (err) { setMsg(msg, "Test failed: " + err.message, false); }
+  finally { e.target.disabled = false; }
+});
+$("#emailForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, msg = $("#emailMsg"), kind = f.aud.value;
+  const btns = $$("button", f); btns.forEach((b) => (b.disabled = true));
+  try {
+    setMsg(msg, "Finding recipients…");
+    const ids = await audienceIds(kind);
+    if (!ids.length) throw new Error("No contacts in this audience yet.");
+    if (!(await ask(`Send "${emailValues().subject}" to ${ids.length} contact${ids.length > 1 ? "s" : ""} now? This can't be undone.`))) { setMsg(msg, ""); return; }
+    setMsg(msg, "Sending…");
+    const id = await buildCampaign();
+    await api(`/email-marketing/v1/campaigns/${id}/publish`, { method: "POST", body: { emailDistributionOptions: { emailSubject: emailValues().subject, contactIds: ids.slice(0, 1000), activeContactsOnly: true } } });
+    lastCampaign = null;
+    setMsg(msg, "Sent! Wix checks new emailers before delivery, so it can take a few minutes to arrive.");
+    f.reset(); f.testTo.value = "rajesh.salipalli@gmail.com"; pick("emailImg")._reset(); renderEmail(); setTimeout(loadCampaigns, 3000);
+  } catch (err) { setMsg(msg, "Couldn't send: " + err.message, false); }
+  finally { btns.forEach((b) => (b.disabled = false)); }
+});
+async function loadCampaigns() {
+  const ul = $("#emailList"); ul.innerHTML = '<li class="muted">Loading…</li>';
+  try {
+    const r = await api("/email-marketing/v1/campaigns", { query: { visibilityStatuses: "PUBLISHED", optionIncludeStatistics: "true", "paging.limit": 20, "paging.offset": 0 } });
+    const list = r.campaigns || [];
+    ul.innerHTML = list.length ? list.map((c) => {
+      const st = c.publishingData?.statistics?.email || {};
+      const stats = [st.delivered != null && `${st.delivered} delivered`, st.opened != null && `${st.opened} opened`, st.clicked != null && `${st.clicked} clicked`].filter(Boolean).join(" · ");
+      return `<li><div><b>${esc(c.emailSubject || c.title || "Emailer")}</b><small>${fmtDate(c.publishingData?.datePublished || c.dateCreated)} · ${esc((c.distributionStatus || "").toLowerCase().replace(/_/g, " "))}${stats ? " · " + stats : ""}</small></div></li>`;
+    }).join("") : '<li class="muted">No emailers sent yet.</li>';
+  } catch (e) { ul.innerHTML = `<li class="muted">Couldn't load emailers: ${esc(e.message)}</li>`; }
+}
+$("#emailRefresh").addEventListener("click", loadCampaigns);
+
+/* ================= SOCIAL ================= */
+const PLATFORMS = [
+  { ch: "FACEBOOK", name: "Facebook", color: "#1877f2", ic: "f" },
+  { ch: "INSTAGRAM", name: "Instagram", color: "linear-gradient(45deg,#f9a825,#e91e63,#7b1fa2)", ic: "IG", needsImg: true },
+  { ch: "LINKEDIN", name: "LinkedIn", color: "#0a66c2", ic: "in" },
+  { ch: "TWITTER", name: "X (Twitter)", color: "#111", ic: "X", intentOnly: true },
+  { ch: "PINTEREST", name: "Pinterest", color: "#e60023", ic: "P", needsImg: true },
+  { ch: "GBP", name: "Google Business", color: "#34a853", ic: "G" },
+  { ch: "TIKTOK", name: "TikTok", color: "#000", ic: "TT", needsImg: true },
+  { ch: "WHATSAPP", name: "WhatsApp", color: "#25d366", ic: "WA", intentOnly: true }
+];
+const SW_KEY = "rs-admin-social-switches";
+const switches = () => JSON.parse(localStorage.getItem(SW_KEY) || '{"FACEBOOK":true,"INSTAGRAM":true,"LINKEDIN":true,"TWITTER":true}');
+const STATUS = {}, ACCOUNTS = {};
+async function initSocial() { renderPlatforms(); refreshSocial(); }
+async function refreshSocial() {
+  try {
+    const f = await api("/social-publisher/v1/features", { query: { featureTypes: ["PUBLISH_POST", "SCHEDULE_POST"] } });
+    const pub = (f.features || []).find((x) => x.type === "PUBLISH_POST");
+    const q = pub?.quotaInfo;
+    $("#socialQuota").textContent = !pub?.enabled ? "Posting not in plan" : q && q.limit > 0 ? `${q.remainingUsage} of ${q.limit} posts left this month` : "Posting available";
+  } catch { $("#socialQuota").textContent = "Plan info unavailable"; }
+  await Promise.all(PLATFORMS.filter((p) => !p.intentOnly).map(async (p) => {
+    try {
+      STATUS[p.ch] = (await api(`/social-publisher/v1/${p.ch}/long-lived-token-status`)).status;
+      if (STATUS[p.ch] === "VALID") {
+        const a = (await api("/social-publisher/v1/accounts", { query: { channelName: p.ch } })).accounts || [];
+        const key = { FACEBOOK: "facebook", INSTAGRAM: "instagram", LINKEDIN: "linkedin", PINTEREST: "pinterest", GBP: "gbp", TIKTOK: "tiktok" }[p.ch];
+        const accs = a.map((x) => x[key]).filter(Boolean);
+        ACCOUNTS[p.ch] = accs.find((x) => x.settings?.default) || accs[0] || null;
+        if (!ACCOUNTS[p.ch]) STATUS[p.ch] = "NO_PAGE";
+      }
+    } catch (e) { STATUS[p.ch] = "ERROR"; }
+  }));
+  renderPlatforms();
+}
+function renderPlatforms() {
+  const sw = switches();
+  $("#platforms").innerHTML = PLATFORMS.map((p) => {
+    const st = STATUS[p.ch];
+    const acc = ACCOUNTS[p.ch];
+    const label = p.ch === "TWITTER" ? '<small class="warn">Opens a ready-to-post X window (Wix stopped direct X posting in July 2026)</small>'
+      : p.ch === "WHATSAPP" ? '<small class="warn">Opens WhatsApp share with your text and link</small>'
+      : st === "VALID" ? `<small class="ok">Connected${acc ? " · " + esc(acc.page?.displayName || acc.displayName || acc.username || acc.location?.displayName || acc.board?.displayName || "") : ""}</small>`
+      : st === "NO_PAGE" ? '<small class="warn">Connected, but no page/account granted. Reconnect and pick your page.</small>'
+      : st === undefined ? '<small>Checking…</small>'
+      : `<small class="warn">${st === "INVALID" || st === "DISCONNECTED" ? "Connection expired" : "Not connected"}${p.ch === "FACEBOOK" || p.ch === "LINKEDIN" ? ", will open a share window instead" : ""}</small>`;
+    const connect = !p.intentOnly && st && st !== "VALID" ? `<button class="btn ghost sm" data-connect="${p.ch}">${st === "NEVER_CREATED" ? "Connect" : "Reconnect"}</button>` : "";
+    return `<div class="plat"><div class="ic" style="background:${p.color}">${p.ic}</div><div><b>${p.name}</b>${label}</div><div class="r">${connect}<label class="switch" title="Include ${p.name}"><input type="checkbox" data-sw="${p.ch}" ${sw[p.ch] ? "checked" : ""}><span></span></label></div></div>`;
+  }).join("");
+}
+$("#platforms").addEventListener("change", (e) => {
+  const c = e.target.closest("[data-sw]"); if (!c) return;
+  const sw = switches(); sw[c.dataset.sw] = c.checked; localStorage.setItem(SW_KEY, JSON.stringify(sw));
+});
+$("#platforms").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-connect]"); if (!b) return;
+  const w = window.open("about:blank", "_blank"); // open now so the browser doesn't block it
+  try {
+    const r = await api(`/social-publisher/v1/${b.dataset.connect}/connect-url`);
+    w.location = r.connectUrl;
+    toast("Finish connecting in the new tab, then press Refresh here.");
+  } catch (err) {
+    w.close();
+    toast(err.status === 428 ? "Your free Wix social plan allows 1 connected platform. Upgrade the social marketing plan to connect more." : "Couldn't start connecting: " + err.message);
+  }
+});
+$("#socialRefresh").addEventListener("click", refreshSocial);
+$("#aiCaptionBtn").addEventListener("click", async (e) => {
+  const f = $("#socialForm"), idea = f.idea.value.trim() || f.caption.value.trim();
+  if (!idea) return toast("Type an idea first.");
+  e.target.disabled = true; e.target.textContent = "Writing…";
+  try {
+    const r = await api("/social-publisher/v1/generate-text", { method: "POST", body: { userInput: idea, channelName: "INSTAGRAM", tone: "professional", languageCode: "en", additionalContent: { withHashtags: true } } });
+    if (r.results?.[0]?.caption) f.caption.value = r.results[0].caption; else toast("No caption came back. Try a longer idea.");
+  } catch (err) { toast("AI caption failed: " + err.message); }
+  finally { e.target.disabled = false; e.target.innerHTML = "&#10024; Write with AI"; }
+});
+function intentUrl(ch, text, link, img) {
+  const t = encodeURIComponent(text), u = encodeURIComponent(link || PUBLIC_SITE);
+  return {
+    TWITTER: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text.slice(0, 250))}${link ? "&url=" + u : ""}`,
+    WHATSAPP: `https://wa.me/?text=${encodeURIComponent(text + (link ? "\n" + link : ""))}`,
+    FACEBOOK: `https://www.facebook.com/sharer/sharer.php?u=${u}`,
+    LINKEDIN: `https://www.linkedin.com/sharing/share-offsite/?url=${u}`,
+    PINTEREST: img ? `https://pinterest.com/pin/create/button/?url=${u}&media=${encodeURIComponent(img)}&description=${t}` : null
+  }[ch] || null;
+}
+function contentFor(ch, acc, caption, link, img) {
+  const text = link && !caption.includes(link) ? caption + "\n\n" + link : caption;
+  const mw = img ? { mediaWrapper: { media: [{ type: "IMAGE", url: img }] } } : {};
+  switch (ch) {
+    case "FACEBOOK": return { type: "POST", facebookPost: { pageId: acc.page?.id, caption: text, ...(img ? { imageUrl: img } : link ? { link } : {}) } };
+    case "INSTAGRAM": return { type: "POST", instagramPost: { imageUrl: img, caption } };
+    case "LINKEDIN": return { type: "POST", linkedinPost: { authorId: acc.id, caption: text, ...mw } };
+    case "PINTEREST": return { type: "POST", pinterestPost: { boardId: acc.board?.id, title: caption.split("\n")[0].slice(0, 100), description: caption.slice(0, 800), ...(link ? { link } : {}), ...mw } };
+    case "GBP": return { type: "POST", gbpPost: { locationId: acc.location?.id, description: text.slice(0, 1500), ...mw } };
+    case "TIKTOK": return { type: "POST", tiktokPhoto: { title: caption.split("\n")[0].slice(0, 90), description: text.slice(0, 4000), privacyLevel: (acc.privacyLevelOptions || []).includes("PUBLIC_TO_EVERYONE") ? "PUBLIC_TO_EVERYONE" : (acc.privacyLevelOptions || [])[0], ...mw } };
+  }
+}
+const CONTENT_KEY = { FACEBOOK: "facebookPost", INSTAGRAM: "instagramPost", LINKEDIN: "linkedinPost", PINTEREST: "pinterestPost", GBP: "gbpPost", TIKTOK: "tiktokPhoto" };
+$("#socialForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, msg = $("#socialMsg"), out = $("#socialResults");
+  const caption = f.caption.value.trim(), link = f.link.value.trim();
+  const sw = switches(); const on = PLATFORMS.filter((p) => sw[p.ch]);
+  if (!on.length) return setMsg(msg, "Switch on at least one platform.", false);
+  const direct = on.filter((p) => !p.intentOnly && STATUS[p.ch] === "VALID" && ACCOUNTS[p.ch]);
+  const viaShare = on.filter((p) => !direct.includes(p));
+  if (!(await ask(`Post now to: ${on.map((p) => p.name).join(", ")}?`))) return;
+  out.innerHTML = ""; const add = (cls, html) => out.insertAdjacentHTML("beforeend", `<li class="${cls}">${html}</li>`);
+  const btn = $("button[type=submit]", f); btn.disabled = true; setMsg(msg, "Posting…");
+  let img = null;
+  try { img = (await mediaFromPicker(pick("socialImg")))?.url || null; } catch (err) { add("err", "Image upload failed: " + esc(err.message)); }
+  const ref = uid();
+  for (const p of direct) {
+    if (p.needsImg && !img) { add("err", `<b>${p.name}</b>: needs an image, skipped.`); continue; }
+    try {
+      const c = contentFor(p.ch, ACCOUNTS[p.ch], caption, link, img);
+      const item = { channel: { name: p.ch, accountId: ACCOUNTS[p.ch].id }, type: c.type, consumerInfo: { name: "rajesh-admin-panel" }, referenceId: ref + "-" + p.ch, [CONTENT_KEY[p.ch]]: c[CONTENT_KEY[p.ch]] };
+      const d = await api("/social-publisher/v1/items", { method: "POST", body: { item } });
+      const r = await api("/social-publisher/v1/publish-by-id", { method: "POST", body: { id: d.item.id } });
+      const it = r.item || {};
+      add(it.status === "FAILED" ? "err" : "ok", `<b>${p.name}</b>: ${esc((it.status || "sent").toLowerCase())}${it.externalItemUrl ? ` · <a href="${esc(it.externalItemUrl)}" target="_blank" rel="noopener">view post</a>` : ""}${it.publicationError ? " · " + esc(it.publicationError.message || "") : ""}`);
+    } catch (err) { add("err", `<b>${p.name}</b>: ${esc(err.message)}`); }
+  }
+  for (const p of viaShare) {
+    const u = intentUrl(p.ch, caption, link, img);
+    if (u) add("ok", `<b>${p.name}</b>: <a class="btn ghost sm" href="${esc(u)}" target="_blank" rel="noopener">Open ${p.name} to post &nearr;</a>`);
+    else add("err", `<b>${p.name}</b>: not connected. Press Connect on the right to post here directly.`);
+  }
+  setMsg(msg, "Done. Check each line below.");
+  btn.disabled = false;
+});
+
+/* ================= ENQUIRIES ================= */
+let ENQ = [], ENQ_CURSOR = null;
+const SEEN_KEY = "rs-admin-enq-seen";
+const val = (v) => v == null ? "" : typeof v === "object" ? (Array.isArray(v) ? v.map(val).join(", ") : v.stringValue ?? v.numberValue ?? v.boolValue ?? (v.listValue ? v.listValue.values.map(val).join(", ") : JSON.stringify(v))) : v;
+async function loadEnquiries(reset) {
+  if (reset) { ENQ = []; ENQ_CURSOR = null; }
+  const q = ENQ_CURSOR ? { cursorPaging: { limit: 100, cursor: ENQ_CURSOR } } : { filter: { namespace: "wix.form_app.form", formId: FORM_ID }, sort: [{ fieldName: "createdDate", order: "DESC" }], cursorPaging: { limit: 100 } };
+  const r = await api("/form-submission-service/v4/submissions/namespace/query", { method: "POST", body: { query: q } });
+  ENQ.push(...(r.submissions || []).map((s) => {
+    const v = s.submissions || {};
+    return { id: s.id, date: s.createdDate, name: val(v.full_name), email: val(v.email), phone: val(v.phone), company: val(v.company), type: val(v.enquiry_for), services: val(v.services), budget: val(v.budget), message: val(v.message), subscribe: val(v.subscribe) === true || val(v.subscribe) === "true" };
+  }));
+  ENQ_CURSOR = r.metadata?.hasNext ? r.metadata.cursors?.next : null;
+  const seen = Number(localStorage.getItem(SEEN_KEY) || 0);
+  const fresh = ENQ.filter((x) => new Date(x.date).getTime() > seen).length;
+  const badge = $("#enqBadge"); badge.textContent = fresh; badge.classList.toggle("hidden", !fresh);
+  if (loaded.enq) renderEnq();
+}
+function initEnq() {
+  loadEnquiries(true).then(() => { localStorage.setItem(SEEN_KEY, String(Date.now())); $("#enqBadge").classList.add("hidden"); }).catch((e) => { $("#enqTable tbody").innerHTML = `<tr><td colspan="11" class="muted">Couldn't load enquiries: ${esc(e.message)}</td></tr>`; });
+}
+function filtered() {
+  const s = $("#enqSearch").value.trim().toLowerCase(), t = $("#enqType").value;
+  return ENQ.filter((x) => (!t || x.type === t) && (!s || [x.name, x.email, x.company, x.message, x.phone].join(" ").toLowerCase().includes(s)));
+}
+function renderEnq() {
+  const seen = Number(localStorage.getItem(SEEN_KEY) || 0), rows = filtered();
+  const wk = Date.now() - 7 * 864e5;
+  $("#enqStats").innerHTML = `<div><b>${ENQ.length}</b><small>Total</small></div><div><b>${ENQ.filter((x) => new Date(x.date) > wk).length}</b><small>Last 7 days</small></div><div><b>${ENQ.filter((x) => /Design/.test(x.type)).length}</b><small>Design</small></div><div><b>${ENQ.filter((x) => /Marketing/.test(x.type)).length}</b><small>Marketing</small></div><div><b>${ENQ.filter((x) => x.subscribe).length}</b><small>Subscribed</small></div>`;
+  $("#enqTable tbody").innerHTML = rows.length ? rows.map((x) => {
+    const wa = x.phone ? "https://wa.me/" + x.phone.replace(/[^\d]/g, "") : "";
+    return `<tr class="${new Date(x.date).getTime() > seen ? "new" : ""}"><td>${fmtDate(x.date)}</td><td>${esc(x.name)}</td><td><a href="mailto:${esc(x.email)}?subject=${encodeURIComponent("Re: your " + (x.type || "") + " enquiry")}">${esc(x.email)}</a></td><td>${esc(x.phone)}</td><td>${esc(x.company)}</td><td>${esc(x.type)}</td><td>${esc(x.services)}</td><td>${esc(x.budget)}</td><td class="msgcell">${esc(x.message)}</td><td>${x.subscribe ? "Yes" : ""}</td><td><div class="acts">${wa ? `<a class="btn ghost sm" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div></td></tr>`;
+  }).join("") : '<tr><td colspan="11" class="muted">No enquiries yet. They appear here as soon as someone sends the form on your site.</td></tr>';
+  $("#enqMore").classList.toggle("hidden", !ENQ_CURSOR);
+}
+$("#enqSearch").addEventListener("input", () => renderEnq());
+$("#enqType").addEventListener("change", () => renderEnq());
+$("#enqRefresh").addEventListener("click", () => loadEnquiries(true).then(() => toast("Enquiries refreshed.")).catch((e) => toast(e.message)));
+$("#enqMore").addEventListener("click", () => loadEnquiries(false).catch((e) => toast(e.message)));
+$("#enqCsv").addEventListener("click", () => {
+  const cols = ["date", "name", "email", "phone", "company", "type", "services", "budget", "message", "subscribe"];
+  const csv = [cols.join(",")].concat(filtered().map((x) => cols.map((c) => '"' + String(x[c] ?? "").replace(/"/g, '""') + '"').join(","))).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })); a.download = "enquiries-" + new Date().toISOString().slice(0, 10) + ".csv"; a.click();
+});
+
+showLock();

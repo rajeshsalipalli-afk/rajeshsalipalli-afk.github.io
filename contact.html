@@ -62,15 +62,33 @@
       <a class="card contact-card tilt reveal" data-d="100" href="tel:+919700501564" aria-label="Call Rajesh"><div class="ico">&#9742;</div><h3>Call</h3><p class="muted">Tap to call, Mon to Sat, 10 AM to 7 PM IST</p><span class="val">+91 97005 01564</span></a>
       <a class="card contact-card tilt reveal" data-d="200" href="https://wa.me/919700501564" target="_blank" rel="noopener" aria-label="Chat with Rajesh on WhatsApp"><div class="ico">&#128172;</div><h3>WhatsApp</h3><p class="muted">Tap to start a chat</p><span class="val">Chat on WhatsApp</span></a>
     </div>
-    <div class="card form reveal">
+    <div class="card form enq-card reveal" id="enquire">
       <h2 style="font-size:1.6rem;margin-bottom:6px">Start a project</h2>
-      <p style="color:var(--muted);margin-bottom:22px">Tell me a little about what you need. This opens your email app with the details filled in.</p>
-      <form id="enquiry">
-        <label>Your name<input name="name" required autocomplete="name"></label>
-        <label>Your email<input name="email" type="email" required autocomplete="email"></label>
-        <label class="full">Project type<select name="type"><option>Brand Strategy &amp; Identity</option><option>Packaging &amp; Communication</option><option>UI/UX &amp; Web Design</option><option>Video Editing &amp; Digital Marketing</option><option>Performance Ads &amp; E-Commerce</option></select></label>
-        <label class="full">Project details<textarea name="msg" required></textarea></label>
-        <div class="full"><button class="btn btn-gold" type="submit">Send Enquiry &rarr;</button></div>
+      <p style="color:var(--muted);margin-bottom:22px">Design or marketing, tell me what you need and I'll reply within one working day.</p>
+      <form id="enqForm" novalidate>
+        <label>Your name *<input name="full_name" required autocomplete="name" maxlength="120"></label>
+        <label>Email *<input name="email" type="email" required autocomplete="email" maxlength="200"></label>
+        <label>Phone / WhatsApp<input name="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" maxlength="20"></label>
+        <label>Company / Brand<input name="company" autocomplete="organization" maxlength="120"></label>
+        <fieldset class="full enq-seg"><legend>Enquiry for *</legend>
+          <label><input type="radio" name="enquiry_for" value="Design" checked><span>Design</span></label>
+          <label><input type="radio" name="enquiry_for" value="Marketing"><span>Marketing</span></label>
+          <label><input type="radio" name="enquiry_for" value="Design + Marketing"><span>Design + Marketing</span></label>
+        </fieldset>
+        <fieldset class="full enq-chips"><legend>Services needed</legend>
+          <label><input type="checkbox" name="services" value="Branding &amp; Logo Design"><span>Branding &amp; Logo</span></label>
+          <label><input type="checkbox" name="services" value="Packaging Design"><span>Packaging</span></label>
+          <label><input type="checkbox" name="services" value="Social Media Creatives"><span>Social Media Creatives</span></label>
+          <label><input type="checkbox" name="services" value="UI/UX &amp; Website Design"><span>UI/UX &amp; Website</span></label>
+          <label><input type="checkbox" name="services" value="SEO &amp; Digital Marketing"><span>SEO &amp; Digital Marketing</span></label>
+          <label><input type="checkbox" name="services" value="Performance Ads (Meta / Google)"><span>Meta / Google Ads</span></label>
+          <label><input type="checkbox" name="services" value="Video Editing"><span>Video Editing</span></label>
+          <label><input type="checkbox" name="services" value="E-Commerce Marketing"><span>E-Commerce Marketing</span></label>
+        </fieldset>
+        <label class="full">Budget<select name="budget"><option value="">Select a range</option><option>Under ₹25,000</option><option>₹25,000 – ₹1,00,000</option><option>₹1,00,000 – ₹5,00,000</option><option>Above ₹5,00,000</option><option>Not sure yet</option></select></label>
+        <label class="full">Tell me about your project *<textarea name="message" required maxlength="3000" placeholder="What do you need, and by when?"></textarea></label>
+        <label class="full enq-check"><input type="checkbox" name="subscribe"><span>Yes, send me design and marketing tips by email.</span></label>
+        <div class="full enq-actions"><button class="btn btn-gold" type="submit">Send Enquiry &rarr;</button><span class="enq-msg" role="status" aria-live="polite"></span></div>
       </form>
     </div>
     <div class="socials reveal">
@@ -87,6 +105,6 @@
 
 <script src="/js/main.js" defer></script>
 <script type="module" src="/js/scene.js"></script>
-<script src="/js/contact.js" defer></script>
+<script type="module" src="/js/enquiry.js"></script>
 </body>
 </html>

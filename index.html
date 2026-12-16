@@ -195,7 +195,44 @@
     <div class="card reveal cta-pose">
       <img class="pose-cta" src="https://static.wixstatic.com/media/a72cd6_b8d1b048505542deba56e02dff0f5464~mv2.png/v1/fill/w_520,h_780,al_c,q_90,enc_auto/rajesh-standing.png" alt="Rajesh Salipalli standing, arms crossed" width="520" height="780" loading="lazy">
       <div><h2>Let's build your next <span class="grad">growth story</span></h2><p>Brand strategy, packaging, performance ads or a new D2C website. Let's talk.</p></div>
-      <a href="/contact.html" class="btn btn-gold">Get in Touch &rarr;</a>
+      <a href="#enquire" class="btn btn-gold">Send an Enquiry &rarr;</a>
+    </div>
+  </div>
+</section>
+<!-- ENQUIRY FORM (Wix Forms: Design & Marketing Enquiry) -->
+<section id="enquire" class="enquire-sec">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="eyebrow"><i></i>Design &amp; Marketing Enquiry</span>
+      <h2>Tell me about your <span class="grad">project</span></h2>
+      <p class="muted">Branding, packaging, websites, social media or performance marketing. Share a few details and I'll reply within one working day.</p>
+    </div>
+    <div class="card form enq-card reveal">
+      <form id="enqForm" novalidate>
+        <label>Your name *<input name="full_name" required autocomplete="name" maxlength="120"></label>
+        <label>Email *<input name="email" type="email" required autocomplete="email" maxlength="200"></label>
+        <label>Phone / WhatsApp<input name="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" maxlength="20"></label>
+        <label>Company / Brand<input name="company" autocomplete="organization" maxlength="120"></label>
+        <fieldset class="full enq-seg"><legend>Enquiry for *</legend>
+          <label><input type="radio" name="enquiry_for" value="Design" checked><span>Design</span></label>
+          <label><input type="radio" name="enquiry_for" value="Marketing"><span>Marketing</span></label>
+          <label><input type="radio" name="enquiry_for" value="Design + Marketing"><span>Design + Marketing</span></label>
+        </fieldset>
+        <fieldset class="full enq-chips"><legend>Services needed</legend>
+          <label><input type="checkbox" name="services" value="Branding &amp; Logo Design"><span>Branding &amp; Logo</span></label>
+          <label><input type="checkbox" name="services" value="Packaging Design"><span>Packaging</span></label>
+          <label><input type="checkbox" name="services" value="Social Media Creatives"><span>Social Media Creatives</span></label>
+          <label><input type="checkbox" name="services" value="UI/UX &amp; Website Design"><span>UI/UX &amp; Website</span></label>
+          <label><input type="checkbox" name="services" value="SEO &amp; Digital Marketing"><span>SEO &amp; Digital Marketing</span></label>
+          <label><input type="checkbox" name="services" value="Performance Ads (Meta / Google)"><span>Meta / Google Ads</span></label>
+          <label><input type="checkbox" name="services" value="Video Editing"><span>Video Editing</span></label>
+          <label><input type="checkbox" name="services" value="E-Commerce Marketing"><span>E-Commerce Marketing</span></label>
+        </fieldset>
+        <label class="full">Budget<select name="budget"><option value="">Select a range</option><option>Under ₹25,000</option><option>₹25,000 – ₹1,00,000</option><option>₹1,00,000 – ₹5,00,000</option><option>Above ₹5,00,000</option><option>Not sure yet</option></select></label>
+        <label class="full">Tell me about your project *<textarea name="message" required maxlength="3000" placeholder="What do you need, and by when?"></textarea></label>
+        <label class="full enq-check"><input type="checkbox" name="subscribe"><span>Yes, send me design and marketing tips by email.</span></label>
+        <div class="full enq-actions"><button class="btn btn-gold" type="submit">Send Enquiry &rarr;</button><span class="enq-msg" role="status" aria-live="polite"></span></div>
+      </form>
     </div>
   </div>
 </section>
@@ -207,5 +244,6 @@
 <script src="/js/poses.js" defer></script>
 <script type="module" src="/js/scene.js"></script>
 <script type="module" src="/js/blog.js"></script>
+<script type="module" src="/js/enquiry.js"></script>
 </body>
 </html>
