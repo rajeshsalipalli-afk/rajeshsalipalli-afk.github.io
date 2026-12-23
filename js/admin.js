@@ -105,7 +105,7 @@ const loaded = {};
 function openTab(name) {
   $$(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   $$(".tab").forEach((t) => t.classList.toggle("hidden", t.id !== "tab-" + name));
-  if (!loaded[name]) { loaded[name] = true; ({ blog: initBlog, email: initEmail, social: initSocial, enq: initEnq })[name](); }
+  if (!loaded[name]) { loaded[name] = true; ({ blog: initBlog, email: initEmail, social: initSocial, enq: initEnq, com: initCom })[name](); }
   location.hash = name;
 }
 $$(".tabs button").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
@@ -115,6 +115,7 @@ function boot() {
   const want = location.hash.slice(1);
   openTab(["blog", "email", "social", "enq"].includes(want) ? want : "blog");
   loadEnquiries(true).catch(() => {}); // badge count
+  loadCom().catch(() => {}); // comments badge
 }
 
 /* ---------------- text helpers (simple markdown) ---------------- */
@@ -912,3 +913,75 @@ $("#enqCsv").addEventListener("click", () => {
 });
 
 showLock();
+
+/* ================= BLOG COMMENTS ================= */
+// Readers send comments through a private Wix form; approved ones are copied to the public BlogComments collection.
+const COMMENT_FORM_ID = "30263877-2c5c-49ff-a718-1c07b5635b70";
+let COM = { pending: [], live: [] };
+const postLink = (id, title) => `<a href="/post.html?slug=" data-postid="${esc(id)}" class="com-post">${esc(title || "Article")}</a>`;
+async function loadCom() {
+  const flt = { namespace: "wix.form_app.form", formId: COMMENT_FORM_ID };
+  const [subs, spam, live] = await Promise.all([
+    api("/form-submission-service/v4/submissions/namespace/query", { method: "POST", body: { query: { filter: flt, sort: [{ fieldName: "createdDate", order: "DESC" }], cursorPaging: { limit: 100 } } } }),
+    api("/form-spam-submission-report-service/v4/form-spam-submission-reports/namespace/query", { method: "POST", body: { query: { filter: flt, cursorPaging: { limit: 100 } } } }).catch(() => ({})),
+    api("/wix-data/v2/items/query", { method: "POST", body: { dataCollectionId: "BlogComments", query: { sort: [{ fieldName: "commentDate", order: "DESC" }], paging: { limit: 100 } } } }).catch(() => ({}))
+  ]);
+  const toC = (s, isSpam) => { const v = s.submissions || {}; return { id: s.id, spam: isSpam, date: s.createdDate, name: val(v.name), email: val(v.email), comment: val(v.comment), postId: val(v.post_id), postTitle: val(v.post_title) }; };
+  COM.pending = [...(subs.submissions || []).map((s) => toC(s, false)), ...(spam.formSpamSubmissionReports || []).map((s) => toC(s, true))].sort((a, b) => new Date(b.date) - new Date(a.date));
+  COM.live = (live.dataItems || []).map((i) => ({ id: i.id, ...i.data }));
+  const n = COM.pending.filter((c) => !c.spam).length, badge = $("#comBadge");
+  badge.textContent = n; badge.classList.toggle("hidden", !n);
+  if (loaded.com) renderCom();
+}
+function renderCom() {
+  const titles = Object.fromEntries(COM.pending.map((c) => [c.postId, c.postTitle]));
+  $("#comPendCount").textContent = COM.pending.length ? `(${COM.pending.length})` : "";
+  $("#comLiveCount").textContent = COM.live.length ? `(${COM.live.length})` : "";
+  $("#comPending").innerHTML = COM.pending.length ? COM.pending.map((c) => `<div class="com-item${c.spam ? " spam" : ""}" data-id="${esc(c.id)}">
+      <div class="com-top"><b>${esc(c.name)}</b>${c.email ? ` <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ""} <span class="muted small">${fmtDate(c.date)} · on ${postLink(c.postId, c.postTitle)}</span>${c.spam ? ' <span class="tag draft">Spam filter</span>' : ""}</div>
+      <p class="com-text">${esc(c.comment).replace(/\n/g, "<br>")}</p>
+      <textarea class="com-reply" rows="2" placeholder="Your reply (optional, shown under the comment)"></textarea>
+      <div class="acts"><button class="btn sm" data-approve="${esc(c.id)}">Approve</button><button class="btn ghost sm danger" data-cdel="${esc(c.id)}">Delete</button></div>
+    </div>`).join("") : '<p class="muted">No new comments right now.</p>';
+  $("#comLive").innerHTML = COM.live.length ? COM.live.map((c) => `<div class="com-item" data-id="${esc(c.id)}">
+      <div class="com-top"><b>${esc(c.name)}</b> <span class="muted small">${fmtDate(c.commentDate?.$date || c.commentDate)} · on ${postLink(c.postId, c.postTitle || titles[c.postId])}</span></div>
+      <p class="com-text">${esc(c.comment).replace(/\n/g, "<br>")}</p>
+      <textarea class="com-reply" rows="2" placeholder="Your reply (optional)">${esc(c.reply || "")}</textarea>
+      <div class="acts"><button class="btn ghost sm" data-savereply="${esc(c.id)}">Save reply</button><button class="btn ghost sm danger" data-cremove="${esc(c.id)}">Remove</button></div>
+    </div>`).join("") : '<p class="muted">No approved comments yet.</p>';
+}
+function initCom() { loadCom().catch((e) => { $("#comPending").innerHTML = `<p class="muted">Couldn't load comments: ${esc(e.message)}</p>`; }); }
+const dropPending = (c) => c.spam
+  ? api(`/form-spam-submission-report-service/v4/form-spam-submission-reports/${c.id}`, { method: "DELETE" })
+  : api(`/form-submission-service/v4/submissions/${c.id}`, { method: "DELETE", query: { permanent: "true" } });
+$("#tab-com").addEventListener("click", async (e) => {
+  const a = e.target.closest(".com-post");
+  if (a) { e.preventDefault(); const p = (await api("/blog/v3/posts/" + a.dataset.postid).catch(() => null))?.post; if (p?.slug) open("/post.html?slug=" + encodeURIComponent(p.slug), "_blank", "noopener"); else toast("That article isn't published right now."); return; }
+  const b = e.target.closest("button"); if (!b) return;
+  const item = b.closest(".com-item"), reply = item?.querySelector(".com-reply")?.value.trim() || "";
+  try {
+    if (b.dataset.approve) {
+      const c = COM.pending.find((x) => x.id === b.dataset.approve); b.disabled = true;
+      const data = { postId: c.postId, postTitle: c.postTitle, name: c.name, comment: c.comment, submissionId: c.id, commentDate: { $date: new Date(c.date || Date.now()).toISOString() } };
+      if (reply) data.reply = reply;
+      await api("/wix-data/v2/items", { method: "POST", body: { dataCollectionId: "BlogComments", dataItem: { data } } });
+      await dropPending(c).catch(() => {});
+      toast("Approved. It now shows under the article."); await loadCom();
+    } else if (b.dataset.cdel) {
+      const c = COM.pending.find((x) => x.id === b.dataset.cdel);
+      if (!(await ask(`Delete the comment from ${c.name}? This can't be undone.`))) return;
+      await dropPending(c); toast("Comment deleted."); await loadCom();
+    } else if (b.dataset.savereply) {
+      const c = COM.live.find((x) => x.id === b.dataset.savereply); const { id, ...rest } = c;
+      const data = { ...rest, _id: id }; if (reply) data.reply = reply; else delete data.reply;
+      await api("/wix-data/v2/items/" + id, { method: "PUT", body: { dataCollectionId: "BlogComments", dataItem: { id, data } } });
+      toast(reply ? "Reply saved. It shows under the comment." : "Reply removed."); await loadCom();
+    } else if (b.dataset.cremove) {
+      const c = COM.live.find((x) => x.id === b.dataset.cremove);
+      if (!(await ask(`Remove the comment from ${c.name} from your blog? This can't be undone.`))) return;
+      await api("/wix-data/v2/items/" + c.id, { method: "DELETE", query: { dataCollectionId: "BlogComments" } });
+      toast("Comment removed."); await loadCom();
+    }
+  } catch (err) { toast("Couldn't do that: " + err.message); b.disabled = false; }
+});
+$("#comRefresh").addEventListener("click", () => loadCom().then(() => toast("Comments refreshed.")).catch((e) => toast(e.message)));
