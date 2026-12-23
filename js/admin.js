@@ -204,22 +204,80 @@ function insertBlock(ta, block) {
   const pos = (before ? before.length + 2 : 0) + block.length; ta.setSelectionRange(pos, pos); ta.focus();
   ta.dispatchEvent(new Event("input", { bubbles: true }));
 }
-function rowsFromClipboard(dt) {
-  const html = dt.getData("text/html");
-  if (html && /<table/i.test(html)) {
-    const t = new DOMParser().parseFromString(html, "text/html").querySelector("table");
-    const rows = [...t.rows].map((r) => [...r.cells].flatMap((c) => [c.innerText ?? c.textContent, ...Array(Math.max(0, (c.colSpan || 1) - 1)).fill("")]));
-    if (rows.length && rows.some((r) => r.length > 1)) return rows;
+/* Convert pasted HTML (Word, Google Docs, web pages, AI chats, Excel) into editor text,
+   keeping tables, headings, lists, bold and links. */
+function htmlToEditorText(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script,style,meta,link,title,colgroup").forEach((n) => n.remove());
+  const isBold = (el) => {
+    const fw = (el.style?.fontWeight || "").toLowerCase();
+    if (/^(b|strong)$/i.test(el.tagName)) return !(fw === "normal" || fw === "400");
+    return fw === "bold" || Number(fw) >= 600;
+  };
+  const inline = (node) => {
+    if (node.nodeType === 3) return node.nodeValue.replace(/\s+/g, " ");
+    if (node.nodeType !== 1) return "";
+    const tag = node.tagName.toLowerCase();
+    if (tag === "br") return " ";
+    let t = [...node.childNodes].map(inline).join("");
+    if (tag === "a" && /^https?:/i.test(node.getAttribute("href") || "") && t.trim()) return "[" + t.trim() + "](" + node.getAttribute("href") + ")";
+    if (isBold(node) && t.trim() && !/\*\*/.test(t)) return t.replace(/^(\s*)(.*?)(\s*)$/s, "$1**$2**$3");
+    return t;
+  };
+  const clean = (t) => t.replace(/\s+/g, " ").replace(/\*\*\s*\*\*/g, "").trim();
+  const out = []; let para = "";
+  const flush = () => { const t = clean(para); if (t) out.push(t); para = ""; };
+  const BLOCK = /^(p|div|section|article|main|header|footer|li|h[1-6]|blockquote|pre|td|th|tr|figure|figcaption)$/;
+  const walk = (el) => {
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 1) { para += inline(n); continue; }
+      const tag = n.tagName.toLowerCase();
+      if (tag === "table") {
+        flush();
+        const rows = [...n.rows].map((r) => [...r.cells].flatMap((c) => [clean(inline(c)).replace(/^\*\*(.*)\*\*$/, "$1"), ...Array(Math.max(0, (c.colSpan || 1) - 1)).fill("")]));
+        const block = rowsToPipe(rows); if (block) out.push(block);
+      } else if (/^h[1-6]$/.test(tag)) { flush(); const t = clean(inline(n)).replace(/^\*\*(.*)\*\*$/, "$1"); if (t) out.push((tag <= "h2" ? "## " : "### ") + t); }
+      else if (tag === "ul" || tag === "ol") { flush(); const items = [...n.children].filter((c) => c.tagName === "LI").map((li) => "- " + clean(inline(li))).filter((x) => x.length > 2); if (items.length) out.push(items.join("\n")); }
+      else if (tag === "blockquote") { flush(); const t = clean(inline(n)); if (t) out.push("> " + t); }
+      else if (tag === "hr") flush();
+      else if (BLOCK.test(tag) || n.querySelector?.("table,p,div,h1,h2,h3,h4,ul,ol,blockquote")) {
+        if (n.querySelector?.("table,p,div,h1,h2,h3,h4,h5,h6,ul,ol,blockquote,li")) { flush(); walk(n); flush(); }
+        else { flush(); para = inline(n); flush(); }
+      } else para += inline(n);
+    }
+  };
+  walk(doc.body); flush();
+  return out.join("\n\n");
+}
+/* Plain text: runs of lines with tabs (Excel, Sheets) or 2+ columns of "  " become tables. */
+function plainToEditorText(txt) {
+  const lines = txt.replace(/\r/g, "").replace(/\n+$/, "").split("\n"), out = []; let run = [];
+  const flushRun = () => { if (run.length > 1 || (run[0] && run[0].length > 2)) out.push(rowsToPipe(run)); else if (run.length) out.push(run[0].join(" ")); run = []; };
+  for (const l of lines) {
+    if (l.includes("\t")) { run.push(l.split("\t")); continue; }
+    flushRun(); out.push(l);
   }
-  const txt = dt.getData("text/plain");
-  if (txt && txt.includes("\t")) { const rows = txt.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t")); if (rows.length > 1 || rows[0].length > 2) return rows; }
-  return null;
+  flushRun();
+  return out.join("\n").replace(/([^\n|])\n(\| )/g, "$1\n\n$2").replace(/(\|)\n([^\n|])/g, "$1\n\n$2");
 }
 document.addEventListener("paste", (e) => {
   const ta = e.target.closest?.('textarea[name="body"]'); if (!ta) return;
-  const rows = rowsFromClipboard(e.clipboardData); if (!rows) return;
-  const block = rowsToPipe(rows); if (!block) return;
+  const html = e.clipboardData.getData("text/html"), txt = e.clipboardData.getData("text/plain");
+  let block = "";
+  if (html && /<table/i.test(html)) block = htmlToEditorText(html);
+  else if (txt && txt.includes("\t")) block = plainToEditorText(txt);
+  if (!block) return;
   e.preventDefault(); insertBlock(ta, block);
+  const n = (block.match(/(^|\n\n)\|/g) || []).length;
+  const note = ta.closest("form").querySelector(".xl-note");
+  if (note && n) note.textContent = `✓ ${n} table${n > 1 ? "s" : ""} found in what you pasted. Press Preview to see ${n > 1 ? "them" : "it"} as ${n > 1 ? "tables" : "a table"}.`;
+});
+/* live hint: how many tables and boxes the text has */
+document.addEventListener("input", (e) => {
+  const ta = e.target.closest?.('textarea[name="body"]'); if (!ta || e.inputType === undefined) return;
+  const note = ta.closest("form").querySelector(".xl-note"); if (!note) return;
+  const b = blocks(ta.value), t = b.filter((x) => x.t === "table").length, x = b.filter((x) => x.t === "box").length;
+  if (t || x) note.textContent = "✓ " + [t && `${t} table${t > 1 ? "s" : ""}`, x && `${x} box${x > 1 ? "es" : ""}`].filter(Boolean).join(" and ") + " in the text. Press Preview to see how they look.";
 });
 let xlsxLib = null;
 function loadXlsx() {
