@@ -217,17 +217,30 @@ async function loadPosts() {
       api("/blog/v3/draft-posts/query", { method: "POST", body: { query: {} } })
     ]);
     const rows = [
-      ...(drafts.draftPosts || []).map((d) => ({ id: d.id, title: d.title || "(untitled)", date: d.editedDate, draft: true, memberId: d.memberId })),
+      ...(drafts.draftPosts || []).filter((d) => d.status !== "PUBLISHED").map((d) => ({ id: d.id, title: d.title || "(untitled)", date: d.editedDate, draft: true, memberId: d.memberId })),
       ...(live.posts || []).map((p) => ({ id: p.id, title: p.title, date: p.firstPublishedDate, slug: p.slug }))
     ];
     ul.innerHTML = rows.length ? rows.map((r) => `<li><div><b>${esc(r.title)}</b><small>${r.draft ? "Draft, edited " : "Published "}${fmtDate(r.date)}</small></div><div class="acts">${r.draft
       ? `<span class="tag draft">Draft</span><button class="btn ghost sm" data-pub="${esc(r.id)}" data-mem="${esc(r.memberId || "")}">Publish</button>`
-      : `<span class="tag live">Live</span><a class="btn ghost sm" target="_blank" rel="noopener" href="/post.html?slug=${encodeURIComponent(r.slug)}">View</a><button class="btn ghost sm" data-share="${esc(r.title)}" data-slug="${esc(r.slug)}">Share</button>`}</div></li>`).join("")
+      : `<span class="tag live">Live</span><a class="btn ghost sm" target="_blank" rel="noopener" href="/post.html?slug=${encodeURIComponent(r.slug)}">View</a><button class="btn ghost sm" data-share="${esc(r.title)}" data-slug="${esc(r.slug)}">Share</button>`}<button class="btn ghost sm" data-edit="${esc(r.id)}">Edit</button><button class="btn ghost sm danger" data-del="${esc(r.id)}" data-live="${r.draft ? "" : "1"}" data-title="${esc(r.title)}">Delete</button></div></li>`).join("")
       : '<li class="muted">No articles yet.</li>';
   } catch (e) { ul.innerHTML = `<li class="muted">Couldn't load articles: ${esc(e.message)}</li>`; }
 }
 $("#blogList").addEventListener("click", async (e) => {
   const pub = e.target.closest("[data-pub]"), share = e.target.closest("[data-share]");
+  const edit = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
+  if (edit) { edit.disabled = true; try { await startEdit(edit.dataset.edit); } catch (err) { toast("Couldn't open the article: " + err.message); } finally { edit.disabled = false; } }
+  if (del) {
+    const live = !!del.dataset.live;
+    if (!(await ask(`Delete "${del.dataset.title}"?${live ? " It will be taken off your blog." : ""} It goes to the Wix blog trash, where you can restore it for a while.`))) return;
+    del.disabled = true;
+    try {
+      if (live) await api("/blog/v3/draft-posts/" + del.dataset.del, { method: "PATCH", body: { draftPost: { id: del.dataset.del }, action: "UPDATE_REVERT_TO_DRAFT" } });
+      await api("/blog/v3/draft-posts/" + del.dataset.del, { method: "DELETE", query: { permanent: "false" } });
+      if (EDIT && EDIT.id === del.dataset.del) cancelEdit();
+      toast("Deleted."); setTimeout(loadPosts, 1500);
+    } catch (err) { toast("Delete failed: " + err.message); del.disabled = false; }
+  }
   if (pub) {
     if (!(await ask("Publish this draft on your blog now?"))) return;
     pub.disabled = true;
@@ -277,6 +290,77 @@ function seoRefresh() {
 $("#blogForm").addEventListener("input", (e) => { if (e.target.name === "slug") slugTouched = !!e.target.value; seoRefresh(); });
 pick("blogCover").querySelector(".img-prev").addEventListener("load", seoRefresh);
 seoRefresh();
+/* ---- edit existing articles ---- */
+let EDIT = null; // { id, live, bodyOrig, media }
+function ricosInline(nodes) {
+  return (nodes || []).map((n) => {
+    if (n.type !== "TEXT") return ricosInline(n.nodes);
+    let t = n.textData?.text || "";
+    const decs = n.textData?.decorations || [];
+    const link = decs.find((d) => d.type === "LINK")?.linkData?.link?.url;
+    if (decs.some((d) => d.type === "BOLD") && t.trim()) t = "**" + t + "**";
+    if (link) t = "[" + t + "](" + link + ")";
+    return t;
+  }).join("");
+}
+function ricosToText(rc) {
+  const out = []; let unsupported = 0;
+  for (const n of rc?.nodes || []) {
+    if (n.type === "PARAGRAPH") { const t = ricosInline(n.nodes).trim(); if (t) out.push(t); }
+    else if (n.type === "HEADING") out.push((n.headingData?.level >= 3 ? "### " : "## ") + ricosInline(n.nodes).trim());
+    else if (n.type === "BULLETED_LIST" || n.type === "ORDERED_LIST") out.push((n.nodes || []).map((li) => "- " + ricosInline(li.nodes).trim()).join("\n"));
+    else unsupported++;
+  }
+  return { text: out.join("\n\n"), unsupported };
+}
+async function startEdit(id) {
+  const d = (await api("/blog/v3/draft-posts/" + id, { query: { fieldsets: ["RICH_CONTENT", "URL"] } })).draftPost;
+  const f = $("#blogForm");
+  cancelEdit(true);
+  const { text, unsupported } = ricosToText(d.richContent);
+  const tags = (d.seoData?.tags || []).filter((t) => !t.disabled);
+  const metaOf = (k, v) => tags.find((t) => t.type === "meta" && t.props?.[k] === v)?.props?.content || "";
+  let extra = {}; try { extra = JSON.parse(metaOf("name", "rs-extra") || "{}"); } catch {}
+  const kws = d.seoData?.settings?.keywords || [];
+  let tagLabels = "";
+  if (d.tagIds?.length) { try { tagLabels = ((await api("/blog/v3/tags/query", { method: "POST", body: { query: { filter: { id: { $in: d.tagIds } }, paging: { limit: 100 } } } })).tags || []).map((t) => t.label).join(", "); } catch {} }
+  const set = (k, v) => { if (f[k]) f[k].value = v ?? ""; };
+  set("title", d.title); set("excerpt", d.excerpt); set("body", text);
+  set("category", d.categoryIds?.[0] || ""); set("tags", tagLabels);
+  set("metaTitle", tags.find((t) => t.type === "title")?.children || ""); set("metaDesc", metaOf("name", "description"));
+  set("focusKw", kws.find((k) => k.isMain)?.term || ""); set("secondaryKw", kws.filter((k) => !k.isMain).map((k) => k.term).join(", "));
+  set("slug", d.seoSlug || ""); slugTouched = !!d.seoSlug;
+  if (d.memberId && f.author.querySelector(`option[value="${d.memberId}"]`)) f.author.value = d.memberId;
+  set("audience", extra.audience); set("intent", extra.intent || ""); set("imgAlt", d.media?.altText || d.media?.wixMedia?.image?.altText || "");
+  set("readMins", extra.readMins || ""); set("imgFilename", extra.imgFilename);
+  set("ogTitle", metaOf("property", "og:title")); set("ogDesc", metaOf("property", "og:description"));
+  set("ogType", metaOf("property", "og:type") || "article"); set("ogImage", metaOf("property", "og:image"));
+  set("twCard", metaOf("name", "twitter:card") || "summary_large_image");
+  const fi = extra.fi || {};
+  set("fiHeadline", fi.headline); set("fiSub", fi.sub); set("fiText", fi.text); set("fiCta", fi.cta); set("fiCtaUrl", fi.ctaUrl);
+  const img = d.media?.wixMedia?.image;
+  const box = pick("blogCover"), prev = box.querySelector(".img-prev");
+  if (img?.id) { box._media = { id: img.id, url: "https://static.wixstatic.com/media/" + img.id, existing: true }; prev.src = box._media.url; prev.classList.remove("hidden"); }
+  const live = d.status === "PUBLISHED";
+  EDIT = { id: d.id, live, bodyOrig: f.body.value, media: d.media || null };
+  $("#editBar").innerHTML = `<span>Editing ${live ? "live article" : "draft"}: <b>${esc(d.title || "(untitled)")}</b></span><button type="button" class="btn ghost sm" id="cancelEdit">Cancel editing</button>` +
+    (unsupported ? `<small class="warn">This article has ${unsupported} block(s) the editor can't show (like images or embeds). They stay as they are unless you change the article text.</small>` : "");
+  $("#editBar").classList.remove("hidden");
+  $("#blogFormTitle").textContent = "Edit article";
+  $('#blogForm button[data-mode="draft"]').textContent = live ? "Save changes as draft" : "Save draft";
+  $('#blogForm button[data-mode="publish"]').textContent = live ? "Update live article" : "Publish now";
+  seoRefresh(); $("#blogForm").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function cancelEdit(silent) {
+  EDIT = null;
+  const f = $("#blogForm"); if (!silent) { f.reset(); slugTouched = false; pick("blogCover")._reset(); seoRefresh(); }
+  $("#editBar").classList.add("hidden"); $("#editBar").innerHTML = "";
+  $("#blogFormTitle").textContent = "New article";
+  $('#blogForm button[data-mode="draft"]').textContent = "Save draft";
+  $('#blogForm button[data-mode="publish"]').textContent = "Publish now";
+}
+$("#editBar").addEventListener("click", (e) => { if (e.target.id === "cancelEdit") cancelEdit(); });
+
 function fiBannerHtml(f, imgSrc) {
   const h = f.fiHeadline.value.trim(), sub = f.fiSub.value.trim(), txt = f.fiText.value.trim(), cta = f.fiCta.value.trim();
   if (!imgSrc) return "";
@@ -294,7 +378,7 @@ $("#blogPreviewBtn").addEventListener("click", () => {
 $("#blogForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target, msg = $("#blogMsg"), publish = e.submitter?.dataset.mode === "publish";
-  if (publish && !(await ask("Publish \"" + f.title.value + "\" on your blog now?"))) return;
+  if (publish && !(await ask((EDIT?.live ? "Update the live article \"" : "Publish \"") + f.title.value + "\" on your blog now?"))) return;
   const btns = $$("button", f); btns.forEach((b) => (b.disabled = true));
   try {
     if (!MEMBER_ID) throw new Error("No blog author found on the site.");
@@ -302,7 +386,10 @@ $("#blogForm").addEventListener("submit", async (e) => {
     const cover = await mediaFromPicker(pick("blogCover"));
     const tagIds = [];
     for (const label of f.tags.value.split(",").map((s) => s.trim()).filter(Boolean)) {
-      const t = await api("/blog/v3/tags", { method: "POST", body: { label } }); if (t.tag?.id) tagIds.push(t.tag.id);
+      let id = null;
+      try { id = (await api("/blog/v3/tags", { method: "POST", body: { label } })).tag?.id; }
+      catch { try { id = (await api("/blog/v3/tags/query", { method: "POST", body: { query: { filter: { label }, paging: { limit: 1 } } } })).tags?.[0]?.id; } catch {} }
+      if (id) tagIds.push(id);
     }
     const v = (k) => (f[k].value || "").trim();
     const draftPost = { title: v("title"), memberId: v("author") || MEMBER_ID, richContent: toRicos(f.body.value), commentingEnabled: true, language: "en" };
@@ -311,6 +398,8 @@ $("#blogForm").addEventListener("submit", async (e) => {
     if (tagIds.length) draftPost.tagIds = tagIds;
     if (v("slug")) draftPost.seoSlug = slugify(v("slug"));
     if (cover) draftPost.media = { wixMedia: { image: { id: cover.id, altText: v("imgAlt") || undefined } }, displayed: true, custom: true, altText: v("imgAlt") || undefined };
+    else if (EDIT?.media) draftPost.media = { ...EDIT.media, altText: v("imgAlt") || EDIT.media.altText };
+    if (EDIT && f.body.value === EDIT.bodyOrig) delete draftPost.richContent; // keep blocks the editor can't show
     const metaTitle = v("metaTitle") || v("title"), metaDesc = v("metaDesc") || v("excerpt");
     const meta = (key, name, content) => content ? [{ type: "meta", props: { [key]: name, content }, custom: false }] : [];
     const extra = { audience: v("audience"), intent: v("intent"), readMins: +v("readMins") || null, imgFilename: v("imgFilename"),
@@ -331,8 +420,16 @@ $("#blogForm").addEventListener("submit", async (e) => {
       settings: { keywords }
     };
     setMsg(msg, publish ? "Publishing…" : "Saving draft…");
-    const r = await api("/blog/v3/draft-posts", { method: "POST", body: { draftPost, publish, fieldsets: ["URL"] } });
-    setMsg(msg, publish ? "Published! It shows on your blog within a few seconds." : "Draft saved. Publish it from the list when ready.");
+    let r;
+    if (EDIT) {
+      draftPost.id = EDIT.id;
+      r = await api("/blog/v3/draft-posts/" + EDIT.id, { method: "PATCH", body: { draftPost, action: publish ? "UPDATE_PUBLISH" : "UPDATE", fieldsets: ["URL"] } });
+      setMsg(msg, publish ? "Updated! The live article shows the changes within a few seconds." : EDIT.live ? "Changes saved as a draft. Press \"Update live article\" when you want them on the blog." : "Draft saved.");
+      cancelEdit(true);
+    } else {
+      r = await api("/blog/v3/draft-posts", { method: "POST", body: { draftPost, publish, fieldsets: ["URL"] } });
+      setMsg(msg, publish ? "Published! It shows on your blog within a few seconds." : "Draft saved. Publish it from the list when ready.");
+    }
     f.reset(); slugTouched = false; pick("blogCover")._reset(); $("#blogPreview").classList.add("hidden"); seoRefresh();
     setTimeout(loadPosts, 2500);
     return r;
