@@ -169,10 +169,12 @@ async function waitReady(file) {
 async function mediaFromPicker(box) {
   if (box._media) return box._media;
   const f = box.querySelector(".img-file").files[0], url = box.querySelector(".img-url").value.trim();
+  const want = box.dataset.for === "blogCover" ? slugify($("#blogForm").imgFilename.value) : "";
   let file = null;
   if (f) {
-    const { uploadUrl } = await api("/site-media/v1/files/generate-upload-url", { method: "POST", body: { mimeType: f.type || "image/jpeg", fileName: f.name } });
-    const r = await fetch(uploadUrl + (uploadUrl.includes("?") ? "&" : "?") + "filename=" + encodeURIComponent(f.name), { method: "PUT", headers: { "Content-Type": f.type || "image/jpeg" }, body: f });
+    const fname = want ? want + "." + ((f.name.split(".").pop() || "jpg").toLowerCase()) : f.name;
+    const { uploadUrl } = await api("/site-media/v1/files/generate-upload-url", { method: "POST", body: { mimeType: f.type || "image/jpeg", fileName: fname } });
+    const r = await fetch(uploadUrl + (uploadUrl.includes("?") ? "&" : "?") + "filename=" + encodeURIComponent(fname), { method: "PUT", headers: { "Content-Type": f.type || "image/jpeg" }, body: f });
     if (!r.ok) throw new Error("Image upload failed (" + r.status + ").");
     file = (await r.json()).file;
   } else if (url) {
@@ -180,7 +182,7 @@ async function mediaFromPicker(box) {
       const id = url.split("/media/")[1].split("/")[0];
       return (box._media = { id, url: "https://static.wixstatic.com/media/" + id });
     }
-    file = (await api("/site-media/v1/files/import", { method: "POST", body: { url, mediaType: "IMAGE", displayName: url.split("/").pop().split("?")[0] || "image.jpg" } })).file;
+    file = (await api("/site-media/v1/files/import", { method: "POST", body: { url, mediaType: "IMAGE", displayName: want ? want + ".jpg" : (url.split("/").pop().split("?")[0] || "image.jpg") } })).file;
   } else return null;
   file = await waitReady(file);
   return (box._media = { id: file.id, url: file.url || "https://static.wixstatic.com/media/" + file.id });
@@ -198,10 +200,12 @@ const pick = (name) => $(`.img-pick[data-for="${name}"]`);
 let MEMBER_ID = null;
 async function initBlog() {
   try {
-    const [cats, mem] = await Promise.all([api("/blog/v3/categories", { query: { "paging.limit": 100 } }), api("/members/v1/members", { query: { fieldsets: "PUBLIC", "paging.limit": 1 } })]);
+    const [cats, mem] = await Promise.all([api("/blog/v3/categories", { query: { "paging.limit": 100 } }), api("/members/v1/members", { query: { fieldsets: "PUBLIC", "paging.limit": 50 } })]);
     const sel = $("#blogForm select[name=category]");
     (cats.categories || []).forEach((c) => sel.insertAdjacentHTML("beforeend", `<option value="${esc(c.id)}">${esc(c.label)}</option>`));
-    MEMBER_ID = mem.members?.[0]?.id || null;
+    const members = mem.members || [];
+    MEMBER_ID = members[0]?.id || null;
+    $("#blogForm select[name=author]").innerHTML = members.map((m) => `<option value="${esc(m.id)}">${esc(m.profile?.nickname || m.profile?.slug || "Member")}</option>`).join("") || '<option value="">No authors found</option>';
   } catch (e) { setMsg($("#blogMsg"), "Couldn't load blog settings: " + e.message, false); }
   loadPosts();
 }
@@ -239,9 +243,50 @@ $("#blogList").addEventListener("click", async (e) => {
   }
 });
 $("#blogRefresh").addEventListener("click", loadPosts);
+/* ---- SEO helpers ---- */
+const slugify = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+const wordCount = (t) => (String(t).match(/\S+/g) || []).length;
+let slugTouched = false;
+function seoRefresh() {
+  const f = $("#blogForm");
+  if (!slugTouched) f.slug.value = slugify(f.title.value);
+  $$(".count", f).forEach((c) => { const n = f[c.dataset.for].value.length, max = +c.dataset.max; c.textContent = `${n} / ${max}`; c.classList.toggle("over", n > max); });
+  const mins = Math.max(1, Math.round(wordCount(f.body.value) / 200));
+  f.readMins.placeholder = `auto: ${mins} min`;
+  const kw = f.focusKw.value.trim().toLowerCase();
+  const title = (f.metaTitle.value || f.title.value).toLowerCase(), desc = f.metaDesc.value.toLowerCase();
+  const first = (blocks(f.body.value).find((b) => b.t === "p")?.text || "").toLowerCase();
+  const prev = pick("blogCover").querySelector(".img-prev");
+  const checks = [];
+  const add = (ok, t) => checks.push(`<span class="${ok ? "ok" : "warn"}">${ok ? "&#10003;" : "&#9888;"} ${t}</span>`);
+  if (kw) {
+    add(title.includes(kw), "Focus keyword in meta title");
+    add(desc.includes(kw), "Focus keyword in meta description");
+    add(f.slug.value.includes(slugify(kw)), "Focus keyword in URL slug");
+    add(first.includes(kw), "Focus keyword in first paragraph");
+  } else add(false, "Add a focus keyword");
+  add(title.length >= 30 && title.length <= 60, `Meta title length ${title.length} (best 30 to 60)`);
+  add(desc.length >= 120 && desc.length <= 160, `Meta description length ${desc.length} (best 120 to 160)`);
+  if (!prev.classList.contains("hidden")) {
+    add(!!f.imgAlt.value.trim(), "Featured image alt text");
+    if (prev.naturalWidth) add(prev.naturalWidth >= 1200 && Math.abs(prev.naturalWidth / prev.naturalHeight - 1200 / 630) < 0.08, `Image size ${prev.naturalWidth} &times; ${prev.naturalHeight} (recommended 1200 &times; 630)`);
+  }
+  add(wordCount(f.body.value) >= 600, `${wordCount(f.body.value)} words (600+ ranks better)`);
+  $("#seoCheck").innerHTML = checks.join("<br>");
+}
+$("#blogForm").addEventListener("input", (e) => { if (e.target.name === "slug") slugTouched = !!e.target.value; seoRefresh(); });
+pick("blogCover").querySelector(".img-prev").addEventListener("load", seoRefresh);
+seoRefresh();
+function fiBannerHtml(f, imgSrc) {
+  const h = f.fiHeadline.value.trim(), sub = f.fiSub.value.trim(), txt = f.fiText.value.trim(), cta = f.fiCta.value.trim();
+  if (!imgSrc) return "";
+  if (!h && !sub && !txt && !cta) return `<img src="${esc(imgSrc)}" alt="${esc(f.imgAlt.value)}">`;
+  return `<div class="fi-banner"><img src="${esc(imgSrc)}" alt="${esc(f.imgAlt.value)}"><div class="fi-text">${h ? `<h2 style="margin:0 0 4px">${esc(h)}</h2>` : ""}${sub ? `<p style="margin:0 0 6px;font-weight:600">${esc(sub)}</p>` : ""}${txt ? `<p class="small" style="margin:0 0 10px">${esc(txt)}</p>` : ""}${cta ? `<span class="btn gold sm">${esc(cta)} &rarr;</span>` : ""}</div></div>`;
+}
+
 $("#blogPreviewBtn").addEventListener("click", () => {
   const f = $("#blogForm"), box = $("#blogPreview"), prev = pick("blogCover").querySelector(".img-prev");
-  box.innerHTML = (prev.classList.contains("hidden") ? "" : `<img src="${esc(prev.src)}" alt="">`) + `<h1>${esc(f.title.value || "Untitled")}</h1>` +
+  box.innerHTML = fiBannerHtml(f, prev.classList.contains("hidden") ? "" : prev.src) + `<p class="small muted" style="margin:0">Google preview:</p><div class="small" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:4px 0 14px"><span style="color:#8ab4f8">${esc(f.metaTitle.value || f.title.value || "Untitled")}</span><br><span style="color:#7ee2a8">rajeshsalipalli-afk.github.io › post › ${esc(f.slug.value)}</span><br>${esc(f.metaDesc.value || f.excerpt.value)}</div><h1>${esc(f.title.value || "Untitled")}</h1>` +
     (f.excerpt.value ? `<p class="muted">${esc(f.excerpt.value)}</p>` : "") +
     blocks(f.body.value).map((b) => b.t === "p" ? `<p>${inlineToHtml(b.text)}</p>` : b.t === "h" ? `<h2>${inlineToHtml(b.text)}</h2>` : `<ul>${b.items.map((i) => `<li>${inlineToHtml(i)}</li>`).join("")}</ul>`).join("");
   box.classList.remove("hidden"); box.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -259,15 +304,36 @@ $("#blogForm").addEventListener("submit", async (e) => {
     for (const label of f.tags.value.split(",").map((s) => s.trim()).filter(Boolean)) {
       const t = await api("/blog/v3/tags", { method: "POST", body: { label } }); if (t.tag?.id) tagIds.push(t.tag.id);
     }
-    const draftPost = { title: f.title.value.trim(), memberId: MEMBER_ID, richContent: toRicos(f.body.value), commentingEnabled: true, language: "en" };
-    if (f.excerpt.value.trim()) draftPost.excerpt = f.excerpt.value.trim();
+    const v = (k) => (f[k].value || "").trim();
+    const draftPost = { title: v("title"), memberId: v("author") || MEMBER_ID, richContent: toRicos(f.body.value), commentingEnabled: true, language: "en" };
+    if (v("excerpt")) draftPost.excerpt = v("excerpt");
     if (f.category.value) draftPost.categoryIds = [f.category.value];
     if (tagIds.length) draftPost.tagIds = tagIds;
-    if (cover) draftPost.media = { wixMedia: { image: { id: cover.id } }, displayed: true, custom: true };
+    if (v("slug")) draftPost.seoSlug = slugify(v("slug"));
+    if (cover) draftPost.media = { wixMedia: { image: { id: cover.id, altText: v("imgAlt") || undefined } }, displayed: true, custom: true, altText: v("imgAlt") || undefined };
+    const metaTitle = v("metaTitle") || v("title"), metaDesc = v("metaDesc") || v("excerpt");
+    const meta = (key, name, content) => content ? [{ type: "meta", props: { [key]: name, content }, custom: false }] : [];
+    const extra = { audience: v("audience"), intent: v("intent"), readMins: +v("readMins") || null, imgFilename: v("imgFilename"),
+      fi: { headline: v("fiHeadline"), sub: v("fiSub"), text: v("fiText"), cta: v("fiCta"), ctaUrl: v("fiCtaUrl") } };
+    const keywords = [v("focusKw") && { term: v("focusKw"), isMain: true }, ...v("secondaryKw").split(",").map((t) => t.trim()).filter(Boolean).map((term) => ({ term, isMain: false }))].filter(Boolean);
+    draftPost.seoData = {
+      tags: [
+        ...(v("metaTitle") ? [{ type: "title", children: v("metaTitle"), custom: false }] : []),
+        ...meta("name", "description", metaDesc),
+        ...meta("name", "keywords", keywords.map((k) => k.term).join(", ")),
+        ...meta("property", "og:title", v("ogTitle") || metaTitle),
+        ...meta("property", "og:description", v("ogDesc") || metaDesc),
+        ...meta("property", "og:type", v("ogType") || "article"),
+        ...meta("property", "og:image", v("ogImage") || cover?.url || ""),
+        ...meta("name", "twitter:card", v("twCard") || "summary_large_image"),
+        { type: "meta", props: { name: "rs-extra", content: JSON.stringify(extra) }, custom: true }
+      ],
+      settings: { keywords }
+    };
     setMsg(msg, publish ? "Publishing…" : "Saving draft…");
     const r = await api("/blog/v3/draft-posts", { method: "POST", body: { draftPost, publish, fieldsets: ["URL"] } });
     setMsg(msg, publish ? "Published! It shows on your blog within a few seconds." : "Draft saved. Publish it from the list when ready.");
-    f.reset(); pick("blogCover")._reset(); $("#blogPreview").classList.add("hidden");
+    f.reset(); slugTouched = false; pick("blogCover")._reset(); $("#blogPreview").classList.add("hidden"); seoRefresh();
     setTimeout(loadPosts, 2500);
     return r;
   } catch (err) { setMsg(msg, "Couldn't save: " + err.message, false); }

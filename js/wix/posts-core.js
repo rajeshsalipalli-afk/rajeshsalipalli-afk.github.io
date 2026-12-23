@@ -287,6 +287,7 @@ export function toDetail(raw, imgSrc) {
         relatedPostIds: raw.relatedPostIds ?? [],
         commentingEnabled: raw.commentingEnabled === true,
         referenceId: raw.referenceId ?? raw.internalId ?? raw.id ?? "",
+        seoData: raw.seoData ?? null,
     };
 }
 /** Join resolved authors onto posts; a post whose author did not resolve keeps "" (no byline). */

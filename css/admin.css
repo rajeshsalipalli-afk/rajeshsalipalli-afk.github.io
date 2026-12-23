@@ -122,3 +122,13 @@ dialog p{margin-bottom:16px}
 .connect-help{border:1px solid var(--gold);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:rgba(245,184,28,.08);line-height:1.9}
 .connect-help small{color:var(--muted)}
 .plat small:not(.small){display:block}
+.fold{border:1px solid var(--line);border-radius:12px;padding:4px 14px;margin:4px 0 14px;background:rgba(255,255,255,.02)}
+.fold summary{cursor:pointer;font-weight:600;color:var(--gold2);padding:10px 0}
+.fold[open] summary{margin-bottom:8px}
+.count{float:right;font-size:.75rem;color:var(--muted)}.count.over{color:var(--err)}
+.seo-check{font-size:.82rem;color:var(--muted);margin:-4px 0 12px;line-height:1.7}
+.seo-check .ok{color:var(--ok)}.seo-check .warn{color:var(--gold2)}
+.fi-banner{position:relative;border-radius:12px;overflow:hidden;margin-bottom:12px}
+.fi-banner img{display:block;width:100%;margin:0!important}
+.fi-banner .fi-text{position:absolute;inset:auto 0 0 0;padding:18px;background:linear-gradient(transparent,rgba(2,25,69,.92))}
+label:has(> .count){position:relative}label > .count{position:absolute;right:0;top:0;float:none}

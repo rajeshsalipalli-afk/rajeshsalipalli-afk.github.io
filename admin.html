@@ -60,9 +60,9 @@
         <h2>New article</h2>
         <form id="blogForm">
           <label>Title *<input name="title" required maxlength="200"></label>
-          <label>Short summary (shows on blog cards)<textarea name="excerpt" rows="2" maxlength="500"></textarea></label>
+          <label>Blog excerpt (shows on blog cards)<textarea name="excerpt" rows="2" maxlength="500"></textarea></label>
           <div class="img-pick" data-for="blogCover">
-            <span class="lbl">Cover image</span>
+            <span class="lbl">Featured image <small class="muted">(recommended 1200 &times; 630 px)</small></span>
             <div class="img-row"><input type="file" accept="image/*" class="img-file"><span class="or">or</span><input type="url" placeholder="Paste image URL" class="img-url"></div>
             <img class="img-prev hidden" alt="Cover preview">
           </div>
@@ -70,9 +70,57 @@
             <textarea name="body" rows="14" required placeholder="Write normally. Blank line = new paragraph.&#10;## Heading&#10;- bullet point&#10;**bold**  [link text](https://...)"></textarea>
           </label>
           <div class="row2">
-            <label>Category<select name="category"><option value="">None</option></select></label>
+            <label>Blog category<select name="category"><option value="">None</option></select></label>
             <label>Tags (comma separated)<input name="tags" placeholder="branding, packaging"></label>
           </div>
+
+          <details class="fold" open>
+            <summary>SEO settings</summary>
+            <label>Meta title <span class="count" data-for="metaTitle" data-max="60"></span><input name="metaTitle" maxlength="120" placeholder="Leave empty to use the article title"></label>
+            <label>Meta description <span class="count" data-for="metaDesc" data-max="160"></span><textarea name="metaDesc" rows="2" maxlength="320" placeholder="Shown under your link in Google"></textarea></label>
+            <div class="row2">
+              <label>Focus keyword<input name="focusKw" placeholder="e.g. packaging design agency Hyderabad"></label>
+              <label>Secondary focus keywords (comma separated)<input name="secondaryKw" placeholder="brand identity, D2C packaging"></label>
+            </div>
+            <div class="row2">
+              <label>URL slug<input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="made from the title" title="Lowercase letters, numbers and dashes"></label>
+              <label>Author<select name="author"></select></label>
+            </div>
+            <div class="row2">
+              <label>Target audience<input name="audience" placeholder="e.g. D2C founders in Telangana"></label>
+              <label>Search intent<select name="intent"><option value="">Choose</option><option>Informational</option><option>Commercial</option><option>Transactional</option><option>Navigational</option></select></label>
+            </div>
+            <div class="row2">
+              <label>Featured image alt text<input name="imgAlt" maxlength="200" placeholder="Describe the image for Google and screen readers"></label>
+              <label>Reading time (minutes)<input name="readMins" type="number" min="1" max="120" placeholder="auto"></label>
+            </div>
+            <label>SEO image filename<input name="imgFilename" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="e.g. packaging-design-hyderabad (used when you upload the image)" title="Lowercase letters, numbers and dashes"></label>
+            <div class="seo-check" id="seoCheck"></div>
+          </details>
+
+          <details class="fold">
+            <summary>Open Graph &amp; social sharing</summary>
+            <label>OG title<input name="ogTitle" maxlength="120" placeholder="Leave empty to use the meta title"></label>
+            <label>OG description<textarea name="ogDesc" rows="2" maxlength="300" placeholder="Leave empty to use the meta description"></textarea></label>
+            <div class="row2">
+              <label>OG type<select name="ogType"><option value="article">article</option><option value="website">website</option></select></label>
+              <label>Twitter card<select name="twCard"><option value="summary_large_image">Large image</option><option value="summary">Small image</option></select></label>
+            </div>
+            <label>OG image URL<input name="ogImage" type="url" placeholder="Leave empty to use the featured image (best at 1200 &times; 630 px)"></label>
+          </details>
+
+          <details class="fold">
+            <summary>Featured image content &amp; marketing</summary>
+            <p class="muted small">Shown as a banner on the article, over the featured image.</p>
+            <label>Main headline<input name="fiHeadline" maxlength="120"></label>
+            <label>Subheadline<input name="fiSub" maxlength="160"></label>
+            <label>Supporting text<textarea name="fiText" rows="2" maxlength="300"></textarea></label>
+            <div class="row2">
+              <label>CTA button text<input name="fiCta" maxlength="40" placeholder="e.g. Get a free quote"></label>
+              <label>CTA button link<input name="fiCtaUrl" type="url" placeholder="https://rajeshsalipalli-afk.github.io/index.html#enquire"></label>
+            </div>
+          </details>
+
           <div class="actions">
             <button class="btn ghost" type="button" id="blogPreviewBtn">Preview</button>
             <button class="btn ghost" type="submit" data-mode="draft">Save draft</button>
