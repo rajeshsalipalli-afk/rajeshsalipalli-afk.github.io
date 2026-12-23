@@ -458,7 +458,7 @@ $("#platforms").addEventListener("click", async (e) => {
     box.classList.remove("hidden");
     box.scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (err) {
-    box.innerHTML = `<b>${esc(name)} couldn't connect:</b> ${esc(err.status === 428 ? "your Wix social marketing plan doesn't allow another connected platform. Disconnect one in Wix, or upgrade the plan." : err.message)}<br><small>You can also connect it in your <a href="https://manage.wix.com/dashboard/${SITE_ID}/home" target="_blank" rel="noopener">Wix dashboard</a> under Marketing &rarr; Social Media Marketing.</small>`;
+    box.innerHTML = `<b>${esc(name)} couldn't connect:</b> ${esc(err.status === 428 ? "your Wix social marketing plan doesn't allow another connected platform. Disconnect one in Wix, or upgrade the plan." : err.status === 403 ? "Wix only lets the site owner start a new connection from inside Wix, not from this panel." : err.message)}<br><small>You can also connect it in your <a href="https://manage.wix.com/dashboard/${SITE_ID}/home" target="_blank" rel="noopener">Wix dashboard</a> under Marketing &rarr; Social Media Marketing.</small>`;
     box.classList.remove("hidden");
   } finally { b.disabled = false; b.textContent = STATUS[b.dataset.connect] === "NEVER_CREATED" ? "Connect" : "Reconnect"; }
 });
