@@ -170,3 +170,7 @@ section.has-pose .wrap{position:relative}
 .enq-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .enq-msg{font-size:.92rem}
 .enq-msg.ok{color:#7ee2a8}.enq-msg.err{color:#ff9a8a}
+
+/* fix: card glow border sat on top of forms and swallowed clicks */
+.card::before{pointer-events:none}
+.card.form form{position:relative;z-index:1}
