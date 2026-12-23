@@ -527,15 +527,24 @@ async function loadEnquiries(reset) {
   if (reset) { ENQ = []; ENQ_CURSOR = null; }
   const q = ENQ_CURSOR ? { cursorPaging: { limit: 100, cursor: ENQ_CURSOR } } : { filter: { namespace: "wix.form_app.form", formId: FORM_ID }, sort: [{ fieldName: "createdDate", order: "DESC" }], cursorPaging: { limit: 100 } };
   const r = await api("/form-submission-service/v4/submissions/namespace/query", { method: "POST", body: { query: q } });
-  ENQ.push(...(r.submissions || []).map((s) => {
-    const v = s.submissions || {};
-    return { id: s.id, date: s.createdDate, name: val(v.full_name), email: val(v.email), phone: val(v.phone), company: val(v.company), type: val(v.enquiry_for), services: val(v.services), budget: val(v.budget), message: val(v.message), subscribe: val(v.subscribe) === true || val(v.subscribe) === "true" };
-  }));
+  ENQ.push(...(r.submissions || []).map((s) => toEnq(s)));
+  if (reset) {
+    // Wix Forms' spam filter moves some enquiries to a spam folder: show them too, so no lead is lost
+    try {
+      const sp = await api("/form-spam-submission-report-service/v4/form-spam-submission-reports/namespace/query", { method: "POST", body: { query: { filter: { namespace: "wix.form_app.form", formId: FORM_ID }, cursorPaging: { limit: 100 } } } });
+      ENQ.push(...(sp.formSpamSubmissionReports || []).map((s) => ({ ...toEnq(s), spam: true, reason: (s.reportReason || "").toLowerCase().replace(/_/g, " ") })));
+      ENQ.sort((a, b) => new Date(b.date) - new Date(a.date));
+    } catch {}
+  }
   ENQ_CURSOR = r.metadata?.hasNext ? r.metadata.cursors?.next : null;
   const seen = Number(localStorage.getItem(SEEN_KEY) || 0);
   const fresh = ENQ.filter((x) => new Date(x.date).getTime() > seen).length;
   const badge = $("#enqBadge"); badge.textContent = fresh; badge.classList.toggle("hidden", !fresh);
   if (loaded.enq) renderEnq();
+}
+function toEnq(s) {
+    const v = s.submissions || {};
+    return { id: s.id, date: s.createdDate, name: val(v.full_name), email: val(v.email), phone: val(v.phone), company: val(v.company), type: val(v.enquiry_for), services: val(v.services), budget: val(v.budget), message: val(v.message), subscribe: val(v.subscribe) === true || val(v.subscribe) === "true" };
 }
 function initEnq() {
   loadEnquiries(true).then(() => { localStorage.setItem(SEEN_KEY, String(Date.now())); $("#enqBadge").classList.add("hidden"); }).catch((e) => { $("#enqTable tbody").innerHTML = `<tr><td colspan="11" class="muted">Couldn't load enquiries: ${esc(e.message)}</td></tr>`; });
@@ -550,10 +559,16 @@ function renderEnq() {
   $("#enqStats").innerHTML = `<div><b>${ENQ.length}</b><small>Total</small></div><div><b>${ENQ.filter((x) => new Date(x.date) > wk).length}</b><small>Last 7 days</small></div><div><b>${ENQ.filter((x) => /Design/.test(x.type)).length}</b><small>Design</small></div><div><b>${ENQ.filter((x) => /Marketing/.test(x.type)).length}</b><small>Marketing</small></div><div><b>${ENQ.filter((x) => x.subscribe).length}</b><small>Subscribed</small></div>`;
   $("#enqTable tbody").innerHTML = rows.length ? rows.map((x) => {
     const wa = x.phone ? "https://wa.me/" + x.phone.replace(/[^\d]/g, "") : "";
-    return `<tr class="${new Date(x.date).getTime() > seen ? "new" : ""}"><td>${fmtDate(x.date)}</td><td>${esc(x.name)}</td><td><a href="mailto:${esc(x.email)}?subject=${encodeURIComponent("Re: your " + (x.type || "") + " enquiry")}">${esc(x.email)}</a></td><td>${esc(x.phone)}</td><td>${esc(x.company)}</td><td>${esc(x.type)}</td><td>${esc(x.services)}</td><td>${esc(x.budget)}</td><td class="msgcell">${esc(x.message)}</td><td>${x.subscribe ? "Yes" : ""}</td><td><div class="acts">${wa ? `<a class="btn ghost sm" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div></td></tr>`;
+    return `<tr class="${new Date(x.date).getTime() > seen ? "new" : ""}"><td>${fmtDate(x.date)}</td><td>${esc(x.name)}${x.spam ? `<br><span class="tag draft" title="${esc(x.reason)}">Spam filter</span>` : ""}</td><td><a href="mailto:${esc(x.email)}?subject=${encodeURIComponent("Re: your " + (x.type || "") + " enquiry")}">${esc(x.email)}</a></td><td>${esc(x.phone)}</td><td>${esc(x.company)}</td><td>${esc(x.type)}</td><td>${esc(x.services)}</td><td>${esc(x.budget)}</td><td class="msgcell">${esc(x.message)}</td><td>${x.subscribe ? "Yes" : ""}</td><td><div class="acts">${x.spam ? `<button class="btn ghost sm" data-notspam="${esc(x.id)}">Not spam</button>` : ""}${wa ? `<a class="btn ghost sm" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div></td></tr>`;
   }).join("") : '<tr><td colspan="11" class="muted">No enquiries yet. They appear here as soon as someone sends the form on your site.</td></tr>';
   $("#enqMore").classList.toggle("hidden", !ENQ_CURSOR);
 }
+$("#enqTable").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-notspam]"); if (!b) return;
+  b.disabled = true;
+  try { await api(`/form-spam-submission-report-service/v4/form-spam-submission-reports/${b.dataset.notspam}/report-not-spam-submission`, { method: "POST", body: {} }); toast("Moved back to enquiries."); setTimeout(() => loadEnquiries(true).catch(() => {}), 1500); }
+  catch (err) { toast("Couldn't restore: " + err.message); b.disabled = false; }
+});
 $("#enqSearch").addEventListener("input", () => renderEnq());
 $("#enqType").addEventListener("change", () => renderEnq());
 $("#enqRefresh").addEventListener("click", () => loadEnquiries(true).then(() => toast("Enquiries refreshed.")).catch((e) => toast(e.message)));
