@@ -385,6 +385,13 @@ async function loadCampaigns() {
 $("#emailRefresh").addEventListener("click", loadCampaigns);
 
 /* ================= SOCIAL ================= */
+const PROFILES = {
+  FACEBOOK: "https://www.facebook.com/raj.digital.co",
+  INSTAGRAM: "https://www.instagram.com/miraclesstudios/",
+  TWITTER: "https://x.com/Rajesh65416673",
+  LINKEDIN: "https://www.linkedin.com/in/rajesh-salipalli/",
+  PINTEREST: "https://in.pinterest.com/rajeshsalipalli/"
+};
 const PLATFORMS = [
   { ch: "FACEBOOK", name: "Facebook", color: "#1877f2", ic: "f" },
   { ch: "INSTAGRAM", name: "Instagram", color: "linear-gradient(45deg,#f9a825,#e91e63,#7b1fa2)", ic: "IG", needsImg: true },
@@ -432,7 +439,7 @@ function renderPlatforms() {
       : st === undefined ? '<small>Checking…</small>'
       : `<small class="warn">${st === "INVALID" || st === "DISCONNECTED" ? "Connection expired" : "Not connected"}${p.ch === "FACEBOOK" || p.ch === "LINKEDIN" ? ", will open a share window instead" : ""}</small>`;
     const connect = !p.intentOnly && st && st !== "VALID" ? `<button class="btn ghost sm" data-connect="${p.ch}">${st === "NEVER_CREATED" ? "Connect" : "Reconnect"}</button>` : "";
-    return `<div class="plat"><div class="ic" style="background:${p.color}">${p.ic}</div><div><b>${p.name}</b>${label}</div><div class="r">${connect}<label class="switch" title="Include ${p.name}"><input type="checkbox" data-sw="${p.ch}" ${sw[p.ch] ? "checked" : ""}><span></span></label></div></div>`;
+    return `<div class="plat"><div class="ic" style="background:${p.color}">${p.ic}</div><div><b>${p.name}</b>${PROFILES[p.ch] ? ` <a class="small" href="${PROFILES[p.ch]}" target="_blank" rel="noopener">profile &nearr;</a>` : ""}${label}</div><div class="r">${connect}<label class="switch" title="Include ${p.name}"><input type="checkbox" data-sw="${p.ch}" ${sw[p.ch] ? "checked" : ""}><span></span></label></div></div>`;
   }).join("");
 }
 $("#platforms").addEventListener("change", (e) => {
@@ -441,15 +448,19 @@ $("#platforms").addEventListener("change", (e) => {
 });
 $("#platforms").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-connect]"); if (!b) return;
-  const w = window.open("about:blank", "_blank"); // open now so the browser doesn't block it
+  const name = PLATFORMS.find((p) => p.ch === b.dataset.connect)?.name || b.dataset.connect;
+  const box = $("#connectHelp");
+  b.disabled = true; b.textContent = "Opening…";
   try {
     const r = await api(`/social-publisher/v1/${b.dataset.connect}/connect-url`);
-    w.location = r.connectUrl;
-    toast("Finish connecting in the new tab, then press Refresh here.");
+    // a link the owner taps works everywhere; pop-up blockers and phones often stop window.open after a wait
+    box.innerHTML = `<b>Connect ${esc(name)}:</b> <a class="btn gold sm" href="${esc(r.connectUrl)}" target="_blank" rel="noopener">Open ${esc(name)} sign-in &nearr;</a><br><small>Allow access there and pick your page/account. Then come back and press Refresh.</small>`;
+    box.classList.remove("hidden");
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (err) {
-    w.close();
-    toast(err.status === 428 ? "Your free Wix social plan allows 1 connected platform. Upgrade the social marketing plan to connect more." : "Couldn't start connecting: " + err.message);
-  }
+    box.innerHTML = `<b>${esc(name)} couldn't connect:</b> ${esc(err.status === 428 ? "your Wix social marketing plan doesn't allow another connected platform. Disconnect one in Wix, or upgrade the plan." : err.message)}<br><small>You can also connect it in your <a href="https://manage.wix.com/dashboard/${SITE_ID}/home" target="_blank" rel="noopener">Wix dashboard</a> under Marketing &rarr; Social Media Marketing.</small>`;
+    box.classList.remove("hidden");
+  } finally { b.disabled = false; b.textContent = STATUS[b.dataset.connect] === "NEVER_CREATED" ? "Connect" : "Reconnect"; }
 });
 $("#socialRefresh").addEventListener("click", refreshSocial);
 $("#aiCaptionBtn").addEventListener("click", async (e) => {
