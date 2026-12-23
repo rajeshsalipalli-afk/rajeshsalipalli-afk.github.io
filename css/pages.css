@@ -174,3 +174,6 @@ section.has-pose .wrap{position:relative}
 /* fix: card glow border sat on top of forms and swallowed clicks */
 .card::before{pointer-events:none}
 .card.form form{position:relative;z-index:1}
+
+/* no gold line under cut-out images (2026-12-23, user request) */
+.role-img::after,.sec-pose::after{display:none}
