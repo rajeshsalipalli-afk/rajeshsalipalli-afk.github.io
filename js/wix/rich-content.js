@@ -122,7 +122,11 @@ function nodeToHtml(node, ctx) {
         case "BLOCKQUOTE": return `<blockquote>${childrenToHtml(node, ctx)}</blockquote>`;
         case "CODE_BLOCK": return `<pre><code>${childrenToHtml(node, ctx)}</code></pre>`;
         case "DIVIDER": return "<hr>";
-        case "TABLE": return `<table><tbody>${childrenToHtml(node, ctx)}</tbody></table>`;
+        case "TABLE": {
+            const rows = node.nodes ?? [], head = node.tableData?.rowHeader && rows.length > 1;
+            const row = (r, tag) => `<tr>${(r.nodes ?? []).map((c) => `<${tag}>${childrenToHtml(c, ctx)}</${tag}>`).join("")}</tr>`;
+            return `<div class="rc-table"><table>${head ? `<thead>${row(rows[0], "th")}</thead>` : ""}<tbody>${rows.slice(head ? 1 : 0).map((r) => row(r, "td")).join("")}</tbody></table></div>`;
+        }
         case "TABLE_ROW": return `<tr>${childrenToHtml(node, ctx)}</tr>`;
         case "TABLE_CELL": return `<td>${childrenToHtml(node, ctx)}</td>`;
         case "IMAGE": {

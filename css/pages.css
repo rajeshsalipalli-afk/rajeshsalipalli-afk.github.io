@@ -184,3 +184,14 @@ section.has-pose .wrap{position:relative}
 .hero-img.fi-banner .fi-text h2{font-size:clamp(1.3rem,3vw,2rem);margin:0 0 6px}
 .hero-img.fi-banner .fi-text p{margin:0 0 10px;color:#dbe3f3}.hero-img.fi-banner .fi-sub{font-weight:600;color:var(--gold2,#ffd772)}
 @media (max-width:700px){.hero-img.fi-banner .fi-text{position:static;background:rgba(2,25,69,.9)}}
+
+/* article tables (from Excel) + highlighted boxes */
+.prose .rc-table{overflow-x:auto;margin:24px 0;border:1px solid rgba(200,144,10,.35);border-radius:12px;background:rgba(255,255,255,.03)}
+.prose table{width:100%;border-collapse:collapse;font-size:.95rem;min-width:480px}
+.prose th,.prose td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid rgba(255,255,255,.08)}
+.prose th{background:linear-gradient(180deg,#0a2a63,#06204f);color:#fff;font-weight:700;border-bottom:2px solid var(--gold)}
+.prose tbody tr:nth-child(even) td{background:rgba(255,255,255,.035)}
+.prose tbody tr:last-child td{border-bottom:0}
+.prose td p,.prose th p{margin:0}
+.prose blockquote{font-style:normal;background:rgba(200,144,10,.08);border-left:4px solid var(--gold);border-radius:0 12px 12px 0;padding:16px 20px}
+.prose blockquote p{margin:0}

@@ -124,16 +124,30 @@ function inlineToHtml(t) {
 function blocks(text) {
   const out = []; let para = [], list = null;
   const flushP = () => { if (para.length) { out.push({ t: "p", text: para.join(" ") }); para = []; } };
+  let table = null, box = null;
   const flushL = () => { if (list) { out.push({ t: "ul", items: list }); list = null; } };
+  const flushT = () => { if (table) { if (table.length) out.push({ t: "table", rows: table }); table = null; } };
+  const flushB = () => { if (box) { out.push({ t: "box", text: box.join(" ") }); box = null; } };
   for (const raw of text.replace(/\r/g, "").split("\n")) {
     const line = raw.trim();
-    if (!line) { flushP(); flushL(); continue; }
+    if (!line) { flushP(); flushL(); flushT(); flushB(); continue; }
     let m;
+    if (line.startsWith("|")) { // | cell | cell |  (from Excel / pasted tables)
+      flushP(); flushL(); flushB(); table ||= [];
+      if (/^\|[\s:|-]*-[\s:|-]*$/.test(line)) continue; // |---|---| separator row
+      table.push(line.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim()));
+      continue;
+    }
+    flushT();
+    if ((m = line.match(/^>\s?(.*)/))) { flushP(); flushL(); (box ||= []).push(m[1]); continue; } // > highlighted box
+    flushB();
     if ((m = line.match(/^(#{2,3})\s+(.*)/))) { flushP(); flushL(); out.push({ t: "h", level: m[1].length, text: m[2] }); }
     else if ((m = line.match(/^[-*•]\s+(.*)/))) { flushP(); (list ||= []).push(m[1]); }
     else { flushL(); para.push(line); }
   }
-  flushP(); flushL(); return out;
+  flushP(); flushL(); flushT(); flushB();
+  for (const b of out) if (b.t === "table") { const n = Math.max(...b.rows.map((r) => r.length)); b.rows = b.rows.map((r) => r.concat(Array(n - r.length).fill(""))); }
+  return out;
 }
 function textNodes(t) { // **bold** and [link](url) -> Ricos TEXT nodes
   const nodes = []; const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:[^)\s]+)\)/g; let last = 0, m;
@@ -147,16 +161,97 @@ function textNodes(t) { // **bold** and [link](url) -> Ricos TEXT nodes
   push(t.slice(last)); return nodes.length ? nodes : [{ type: "TEXT", id: "", nodes: [], textData: { text: "", decorations: [] } }];
 }
 const para = (t) => ({ type: "PARAGRAPH", id: "", nodes: textNodes(t), paragraphData: {} });
+function ricosTable(rows) {
+  const cols = rows[0].length;
+  return { type: "TABLE", id: "", tableData: { rowHeader: rows.length > 1, columnHeader: false,
+      dimensions: { colsWidthRatio: Array(cols).fill(10), rowsHeight: rows.map(() => 47), colsMinWidth: Array(cols).fill(120) } },
+    nodes: rows.map((r, i) => ({ type: "TABLE_ROW", id: "", nodes: r.map((c) => ({ type: "TABLE_CELL", id: "",
+      tableCellData: { cellStyle: { verticalAlignment: "TOP", ...(i === 0 && rows.length > 1 ? { backgroundColor: "#021945" } : {}) } },
+      nodes: [para(i === 0 && rows.length > 1 && c && !c.startsWith("**") ? "**" + c + "**" : c)] })) })) };
+}
 function toRicos(text) {
   return { nodes: blocks(text).map((b) => b.t === "p" ? para(b.text)
+    : b.t === "table" ? ricosTable(b.rows)
+    : b.t === "box" ? { type: "BLOCKQUOTE", id: "", nodes: [para(b.text)], blockquoteData: { indentation: 1 } }
     : b.t === "h" ? { type: "HEADING", id: "", nodes: textNodes(b.text), headingData: { level: b.level } }
     : { type: "BULLETED_LIST", id: "", nodes: b.items.map((i) => ({ type: "LIST_ITEM", id: "", nodes: [para(i)] })) }) };
 }
 function toHtml(text, pStyle = "") {
   return blocks(text).map((b) => b.t === "p" ? `<p style="${pStyle}">${inlineToHtml(b.text)}</p>`
+    : b.t === "table" ? `<table role="presentation" cellpadding="8" cellspacing="0" style="width:100%;border-collapse:collapse;margin:14px 0;font:14px Arial,sans-serif">${b.rows.map((r, i) => `<tr>${r.map((c) => i === 0 && b.rows.length > 1
+        ? `<th style="background:#021945;color:#fff;text-align:left;border:1px solid #021945">${inlineToHtml(c)}</th>`
+        : `<td style="border:1px solid #d6dbe6;vertical-align:top${i % 2 === 0 ? ";background:#f5f7fb" : ""}">${inlineToHtml(c)}</td>`).join("")}</tr>`).join("")}</table>`
+    : b.t === "box" ? `<div style="${pStyle};border-left:4px solid #c8900a;background:#fff8e6;padding:14px 18px;border-radius:8px;margin:14px 0">${inlineToHtml(b.text)}</div>`
     : b.t === "h" ? `<h${b.level} style="font-family:Arial,sans-serif;color:#021945;margin:22px 0 8px">${inlineToHtml(b.text)}</h${b.level}>`
     : `<ul style="${pStyle}">${b.items.map((i) => `<li>${inlineToHtml(i)}</li>`).join("")}</ul>`).join("\n");
 }
+
+/* ---------------- tables from Excel / pasted cells ---------------- */
+const cellText = (c) => String(c ?? "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").trim();
+function rowsToPipe(rows) {
+  rows = rows.map((r) => r.map(cellText));
+  while (rows.length && rows.at(-1).every((c) => !c)) rows.pop();        // trailing empty rows
+  rows = rows.filter((r, i) => i === 0 || r.some((c) => c));            // empty rows inside
+  let n = Math.max(0, ...rows.map((r) => r.length));
+  while (n > 0 && rows.every((r) => !r[n - 1])) n--;                    // empty right-hand columns
+  if (!rows.length || !n) return "";
+  return rows.map((r) => "| " + Array.from({ length: n }, (_, i) => r[i] || "").join(" | ") + " |").join("\n");
+}
+function insertBlock(ta, block) {
+  const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? s, v = ta.value;
+  const before = v.slice(0, s).replace(/\s*$/, ""), after = v.slice(e).replace(/^\s*/, "");
+  ta.value = (before ? before + "\n\n" : "") + block + (after ? "\n\n" + after : "\n");
+  const pos = (before ? before.length + 2 : 0) + block.length; ta.setSelectionRange(pos, pos); ta.focus();
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function rowsFromClipboard(dt) {
+  const html = dt.getData("text/html");
+  if (html && /<table/i.test(html)) {
+    const t = new DOMParser().parseFromString(html, "text/html").querySelector("table");
+    const rows = [...t.rows].map((r) => [...r.cells].flatMap((c) => [c.innerText ?? c.textContent, ...Array(Math.max(0, (c.colSpan || 1) - 1)).fill("")]));
+    if (rows.length && rows.some((r) => r.length > 1)) return rows;
+  }
+  const txt = dt.getData("text/plain");
+  if (txt && txt.includes("\t")) { const rows = txt.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t")); if (rows.length > 1 || rows[0].length > 2) return rows; }
+  return null;
+}
+document.addEventListener("paste", (e) => {
+  const ta = e.target.closest?.('textarea[name="body"]'); if (!ta) return;
+  const rows = rowsFromClipboard(e.clipboardData); if (!rows) return;
+  const block = rowsToPipe(rows); if (!block) return;
+  e.preventDefault(); insertBlock(ta, block);
+});
+let xlsxLib = null;
+function loadXlsx() {
+  return xlsxLib ||= new Promise((ok, bad) => {
+    const sc = document.createElement("script"); sc.src = "/js/vendor/xlsx-0.18.5.full.min.js";
+    sc.onload = () => ok(window.XLSX); sc.onerror = () => { xlsxLib = null; bad(new Error("Couldn't load the Excel reader. Check your internet and try again.")); };
+    document.head.append(sc);
+  });
+}
+async function excelToBlocks(file) {
+  const XLSX = await loadXlsx();
+  const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+  const parts = [];
+  for (const name of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: "", blankrows: false });
+    const block = rowsToPipe(rows.slice(0, 300));
+    if (block) parts.push({ name, block, cut: rows.length > 300 });
+  }
+  if (!parts.length) throw new Error("That file has no filled cells.");
+  return { text: parts.map((p) => (parts.length > 1 ? "### " + p.name + "\n\n" : "") + p.block).join("\n\n"), cut: parts.some((p) => p.cut) };
+}
+document.addEventListener("change", async (e) => {
+  const inp = e.target.closest?.(".xl-file"); if (!inp || !inp.files[0]) return;
+  const ta = inp.closest("form").querySelector('textarea[name="body"]'), note = inp.closest(".xl-tools").querySelector(".xl-note");
+  note.textContent = "Reading " + inp.files[0].name + "…";
+  try {
+    const { text, cut } = await excelToBlocks(inp.files[0]);
+    insertBlock(ta, text);
+    note.textContent = "Added as a table" + (cut ? " (first 300 rows)" : "") + ". Edit the cells in the text if you need to.";
+  } catch (err) { note.textContent = err.message || "Couldn't read that file."; }
+  inp.value = "";
+});
 
 /* ---------------- media (upload or import into Wix Media) ---------------- */
 async function waitReady(file) {
@@ -309,6 +404,8 @@ function ricosToText(rc) {
     if (n.type === "PARAGRAPH") { const t = ricosInline(n.nodes).trim(); if (t) out.push(t); }
     else if (n.type === "HEADING") out.push((n.headingData?.level >= 3 ? "### " : "## ") + ricosInline(n.nodes).trim());
     else if (n.type === "BULLETED_LIST" || n.type === "ORDERED_LIST") out.push((n.nodes || []).map((li) => "- " + ricosInline(li.nodes).trim()).join("\n"));
+    else if (n.type === "TABLE") out.push((n.nodes || []).map((r) => "| " + (r.nodes || []).map((c) => cellText(ricosInline(c.nodes).trim().replace(/^\*\*(.*)\*\*$/, "$1"))).join(" | ") + " |").join("\n"));
+    else if (n.type === "BLOCKQUOTE") out.push("> " + ricosInline(n.nodes).trim());
     else unsupported++;
   }
   return { text: out.join("\n\n"), unsupported };
@@ -372,7 +469,10 @@ $("#blogPreviewBtn").addEventListener("click", () => {
   const f = $("#blogForm"), box = $("#blogPreview"), prev = pick("blogCover").querySelector(".img-prev");
   box.innerHTML = fiBannerHtml(f, prev.classList.contains("hidden") ? "" : prev.src) + `<p class="small muted" style="margin:0">Google preview:</p><div class="small" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:4px 0 14px"><span style="color:#8ab4f8">${esc(f.metaTitle.value || f.title.value || "Untitled")}</span><br><span style="color:#7ee2a8">rajeshsalipalli-afk.github.io › post › ${esc(f.slug.value)}</span><br>${esc(f.metaDesc.value || f.excerpt.value)}</div><h1>${esc(f.title.value || "Untitled")}</h1>` +
     (f.excerpt.value ? `<p class="muted">${esc(f.excerpt.value)}</p>` : "") +
-    blocks(f.body.value).map((b) => b.t === "p" ? `<p>${inlineToHtml(b.text)}</p>` : b.t === "h" ? `<h2>${inlineToHtml(b.text)}</h2>` : `<ul>${b.items.map((i) => `<li>${inlineToHtml(i)}</li>`).join("")}</ul>`).join("");
+    blocks(f.body.value).map((b) => b.t === "p" ? `<p>${inlineToHtml(b.text)}</p>` : b.t === "h" ? `<h${b.level}>${inlineToHtml(b.text)}</h${b.level}>`
+      : b.t === "table" ? `<table class="pv-table">${b.rows.map((r, i) => `<tr>${r.map((c) => i === 0 && b.rows.length > 1 ? `<th>${inlineToHtml(c)}</th>` : `<td>${inlineToHtml(c)}</td>`).join("")}</tr>`).join("")}</table>`
+      : b.t === "box" ? `<div class="pv-box">${inlineToHtml(b.text)}</div>`
+      : `<ul>${b.items.map((i) => `<li>${inlineToHtml(i)}</li>`).join("")}</ul>`).join("");
   box.classList.remove("hidden"); box.scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 $("#blogForm").addEventListener("submit", async (e) => {

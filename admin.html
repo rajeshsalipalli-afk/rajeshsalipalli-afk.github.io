@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/admin.css?v=202612231416">
+<link rel="stylesheet" href="/css/admin.css?v=202612231421">
 </head>
 <body>
 
@@ -69,8 +69,12 @@
             <img class="img-prev hidden" alt="Cover preview">
           </div>
           <label>Article text *
-            <textarea name="body" rows="14" required placeholder="Write normally. Blank line = new paragraph.&#10;## Heading&#10;- bullet point&#10;**bold**  [link text](https://...)"></textarea>
+            <textarea name="body" rows="14" required placeholder="Write normally. Blank line = new paragraph.&#10;## Heading&#10;- bullet point&#10;**bold**  [link text](https://...)&#10;> text in a highlighted box&#10;| Table | cells | (or paste cells from Excel)"></textarea>
           </label>
+          <div class="xl-tools">
+            <label class="btn ghost small xl-btn">Insert Excel / CSV table<input type="file" class="xl-file" accept=".xlsx,.xls,.xlsm,.csv,.ods" hidden></label>
+            <span class="xl-note muted small">Or copy cells in Excel and paste them into the text. Start a line with &gt; for a highlighted box.</span>
+          </div>
           <div class="row2">
             <label>Blog category<select name="category"><option value="">None</option></select></label>
             <label>Tags (comma separated)<input name="tags" placeholder="branding, packaging"></label>
@@ -154,6 +158,10 @@
             <img class="img-prev hidden" alt="Banner preview">
           </div>
           <label>Message *<textarea name="body" rows="9" required placeholder="Hi there,&#10;&#10;Write your message. Blank line = new paragraph. **bold**, [link](https://...) and - bullets work."></textarea></label>
+          <div class="xl-tools">
+            <label class="btn ghost small xl-btn">Insert Excel / CSV table<input type="file" class="xl-file" accept=".xlsx,.xls,.xlsm,.csv,.ods" hidden></label>
+            <span class="xl-note muted small">Or paste cells from Excel into the message.</span>
+          </div>
           <div class="row2">
             <label>Button text<input name="ctaText" placeholder="Book a free call"></label>
             <label>Button link<input name="ctaUrl" type="url" placeholder="https://..."></label>
@@ -244,6 +252,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <dialog id="confirmDlg"><form method="dialog"><p id="confirmText"></p><div class="actions"><button class="btn ghost" value="no">Cancel</button><button class="btn gold" value="yes">Yes, go ahead</button></div></form></dialog>
 
-<script type="module" src="/js/admin.js?v=202612231416"></script>
+<script type="module" src="/js/admin.js?v=202612231421"></script>
 </body>
 </html>
