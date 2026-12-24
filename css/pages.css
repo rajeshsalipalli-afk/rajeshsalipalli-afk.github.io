@@ -223,3 +223,12 @@ section.has-pose .wrap{position:relative}
 .c-hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
 .c-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .c-msg{font-size:.9rem}.c-msg.ok{color:#7ee2a8}.c-msg.err{color:#ff9b9b}
+
+/* service pages + footer links */
+.svc-pose img{max-height:440px;width:auto;max-width:100%}
+.svc-body{padding:20px 0 40px}
+.svc-body .prose{max-width:808px}
+.foot-links{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px 20px;margin-bottom:10px}
+.foot-links a:hover{color:var(--gold)}
+.services .more{display:inline-block;margin-top:12px;color:var(--gold);font-weight:600;font-size:.9rem}
+.svc-pose::after{display:none}

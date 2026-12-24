@@ -3,7 +3,7 @@
 //   blog.html, index.html    article cards inside the <!--posts--> markers
 //   sitemap.xml, js/static-posts.js
 // Run after publishing, editing or deleting an article: node scripts/build-seo.mjs, then commit.
-import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, mkdtempSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync, cpSync, mkdtempSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -82,6 +82,7 @@ const url = (loc, lastmod, image) => `  <url><loc>${esc(SITE + loc)}</loc><lastm
 write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${[url("/", changed("index.html"), SITE + "/og-banner.jpg"), url("/about.html", changed("about.html")), url("/contact.html", changed("contact.html")), url("/blog.html", changed("blog.html")),
+  ...readdirSync(join(root, "services")).sort().map((s) => url(`/services/${s}/`, changed(`services/${s}/index.html`))),
   ...posts.map(({ post, seo }) => url(postPath(post.slug), (post.updatedISO || post.dateISO).slice(0, 10), seo.image))].join("\n")}
 </urlset>
 `);
