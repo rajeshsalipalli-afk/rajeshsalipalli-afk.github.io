@@ -1,3 +1,4 @@
+import { postPath } from "/js/post-view.js";
 // Admin panel for Rajesh Salipalli's site.
 // Every action runs as the site owner through Wix's OAuth client-credentials flow.
 // The client secret never ships in this file: the owner pastes it once per device,
@@ -405,7 +406,7 @@ $("#blogList").addEventListener("click", async (e) => {
     const f = $("#socialForm");
     openTab("social");
     f.caption.value = "New on the blog: " + share.dataset.share;
-    f.link.value = PUBLIC_SITE + "/post.html?slug=" + encodeURIComponent(share.dataset.slug);
+    f.link.value = PUBLIC_SITE + postPath(share.dataset.slug);
     toast("Post text and link added. Add an image and press Post.");
   }
 });

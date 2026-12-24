@@ -1,22 +1,8 @@
 // Blog listing (blog.html) and latest posts on the home page, from the Wix Blog
 import { createBlogFeedStore } from "/js/wix/blog-feed-store.js";
 import { fetchPosts } from "/js/wix/posts.js";
+import { esc, postCard as card } from "/js/post-view.js";
 
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-function card(p) {
-  const href = "/post.html?slug=" + encodeURIComponent(p.slug);
-  const cover = p.coverUrl
-    ? '<img src="' + esc(p.coverUrl) + '" alt="' + esc(p.coverAlt || "") + '" loading="lazy">'
-    : "<span>" + esc(p.title) + "</span>";
-  const meta = [];
-  if (p.dateLabel) meta.push('<time datetime="' + esc(p.dateISO || "") + '">' + esc(p.dateLabel) + "</time>");
-  if (p.minutesToRead) meta.push(esc(p.minutesToRead) + " min read");
-  if (p.authorName) meta.push(esc(p.authorName));
-  return '<a class="card post-card" href="' + href + '"><div class="cover">' + cover + '</div><div class="body">' +
-    '<div class="meta">' + meta.join(" &middot; ") + "</div><h3>" + esc(p.title) + "</h3>" +
-    (p.excerpt ? "<p>" + esc(p.excerpt) + "</p>" : "") + '<span class="more">Read article &rarr;</span></div></a>';
-}
 
 // full feed
 const feedEl = document.getElementById("feed");
@@ -30,7 +16,9 @@ if (feedEl) {
     if (b) feed.setActiveCategoryId(b.dataset.cat || null);
   });
   moreBtn.addEventListener("click", () => feed.loadMore().catch(() => {}));
+  const prebuilt = feedEl.children.length > 0; // article cards already in the page: keep them until live data arrives
   const render = (s) => {
+    if (prebuilt && !s.posts?.length) return;
     const cats = (s.categories || []).filter((c) => c.postCount > 0);
     chipsEl.innerHTML = cats.length
       ? '<button class="chip-btn" data-cat="" aria-pressed="' + !s.activeCategoryId + '">All</button>' +
@@ -54,7 +42,7 @@ const latestEl = document.getElementById("latest");
 if (latestEl) {
   fetchPosts().then((r) => {
     const posts = (r.posts || []).slice(0, 3);
-    if (!posts.length) { document.getElementById("latestSection").hidden = true; return; }
-    latestEl.innerHTML = posts.map(card).join("");
-  }).catch(() => { document.getElementById("latestSection").hidden = true; });
+    if (!posts.length && !latestEl.children.length) { document.getElementById("latestSection").hidden = true; return; }
+    if (posts.length) latestEl.innerHTML = posts.map(card).join("");
+  }).catch(() => { if (!latestEl.children.length) document.getElementById("latestSection").hidden = true; });
 }

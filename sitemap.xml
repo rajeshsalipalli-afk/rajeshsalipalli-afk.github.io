@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://rajeshsalipalli-afk.github.io/</loc><lastmod>2026-12-10</lastmod><priority>1.0</priority></url>
-  <url><loc>https://rajeshsalipalli-afk.github.io/about.html</loc><lastmod>2026-12-10</lastmod><priority>0.9</priority></url>
-  <url><loc>https://rajeshsalipalli-afk.github.io/contact.html</loc><lastmod>2026-12-10</lastmod><priority>0.8</priority></url>
-  <url><loc>https://rajeshsalipalli-afk.github.io/blog.html</loc><lastmod>2026-12-10</lastmod><priority>0.7</priority></url>
-  <url><loc>https://rajeshsalipalli-afk.github.io/post.html?slug=packaging-that-sells-lessons-from-designing-50-fmcg-skus</loc><lastmod>2026-12-10</lastmod><priority>0.6</priority></url>
-  <url><loc>https://rajeshsalipalli-afk.github.io/post.html?slug=how-to-lower-cac-without-sacrificing-creative-quality</loc><lastmod>2026-12-10</lastmod><priority>0.6</priority></url>
-  <url><loc>https://rajeshsalipalli-afk.github.io/post.html?slug=winning-on-amazon-and-flipkart-a-d2c-playbook-for-food-brands</loc><lastmod>2026-12-10</lastmod><priority>0.6</priority></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url><loc>https://rajeshsalipalli-afk.github.io/</loc><lastmod>2026-12-24</lastmod><image:image><image:loc>https://rajeshsalipalli-afk.github.io/og-banner.jpg</image:loc></image:image></url>
+  <url><loc>https://rajeshsalipalli-afk.github.io/about.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://rajeshsalipalli-afk.github.io/contact.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://rajeshsalipalli-afk.github.io/blog.html</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://rajeshsalipalli-afk.github.io/blog/website-development-cost-in-india-2027-pricing-guide/</loc><lastmod>2026-12-23</lastmod><image:image><image:loc>https://static.wixstatic.com/media/a72cd6_bb08869d13a24a44b34130a13329b624~mv2.png/v1/fill/w_1200,h_630,al_c,q_85/share.jpg</image:loc></image:image></url>
+  <url><loc>https://rajeshsalipalli-afk.github.io/blog/packaging-that-sells-lessons-from-designing-50-fmcg-skus/</loc><lastmod>2026-12-10</lastmod><image:image><image:loc>https://static.wixstatic.com/media/a72cd6_93e5ba3db3e14e94ae150517628d17e9~mv2.png/v1/fill/w_1200,h_630,al_c,q_85/share.jpg</image:loc></image:image></url>
+  <url><loc>https://rajeshsalipalli-afk.github.io/blog/how-to-lower-cac-without-sacrificing-creative-quality/</loc><lastmod>2026-12-10</lastmod><image:image><image:loc>https://static.wixstatic.com/media/a72cd6_af9322f8738d477fb78c0b01d20c6951~mv2.png/v1/fill/w_1200,h_630,al_c,q_85/share.jpg</image:loc></image:image></url>
+  <url><loc>https://rajeshsalipalli-afk.github.io/blog/winning-on-amazon-and-flipkart-a-d2c-playbook-for-food-brands/</loc><lastmod>2026-12-10</lastmod><image:image><image:loc>https://static.wixstatic.com/media/a72cd6_e7b9955e7fdc4aa593bf9554c6e19c62~mv2.png/v1/fill/w_1200,h_630,al_c,q_85/share.jpg</image:loc></image:image></url>
 </urlset>
