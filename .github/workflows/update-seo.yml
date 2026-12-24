@@ -1,0 +1,33 @@
+# Once a day: rebuild the article pages and sitemap.xml from the Wix Blog, and publish only if something changed.
+# To turn it off: Actions tab > "Update articles and sitemap" > "..." menu > Disable workflow.
+name: Update articles and sitemap
+on:
+  schedule:
+    - cron: "37 0 * * *" # 6:07 AM India time
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency: update-seo
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # sitemap dates come from the file history
+      - run: node scripts/build-seo.mjs
+      - name: Publish if changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A blog blog.html index.html sitemap.xml js/static-posts.js
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update article pages and sitemap from the Wix Blog"
+          git pull --rebase origin main
+          git push
+          # pushes made by a workflow don't start a Pages build on their own
+          gh api -X POST "repos/${{ github.repository }}/pages/builds"
