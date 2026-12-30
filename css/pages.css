@@ -280,3 +280,16 @@ section.has-pose .wrap{position:relative}
  #awards .sec-pose{height:280px}
  .sec-pose img,.sec-pose.show img{transform:none!important;opacity:1;transition:opacity .8s ease}
 }
+/* mobile: labels float over the scene like desktop (2026-12-30) */
+@media (max-width:980px){
+ .scene-tags{display:block;position:absolute;left:12px;right:12px;top:calc(-56vh + 80px);height:calc(56vh - 110px);min-height:0;margin:0;order:0;pointer-events:none}
+ .gtag{position:absolute;pointer-events:auto;padding:6px 9px 6px 6px;gap:7px;border-radius:12px;white-space:nowrap;animation:gtagFloat 6s ease-in-out infinite}
+ .gtag i{width:26px;height:26px;flex:0 0 26px;font-size:.8rem;border-radius:8px}
+ .gtag b{font-size:.72rem}.gtag small{font-size:.6rem}
+ .gtag.t1{top:2%;left:0;right:auto}
+ .gtag.t2{top:24%;left:0;right:auto}
+ .gtag.t3{top:46%;left:0;right:auto}
+ .gtag.t4{top:68%;left:0;right:auto}
+ .gtag.t5{top:86%;right:0;left:auto;grid-column:auto}
+}
+@media (max-width:980px) and (prefers-reduced-motion:reduce){.gtag{animation:none}}
