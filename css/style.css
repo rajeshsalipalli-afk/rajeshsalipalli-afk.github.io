@@ -30,7 +30,8 @@ main,header,footer{position:relative;z-index:2}
 .nav.scrolled{background:rgba(3,11,36,.75);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:var(--line)}
 .nav .wrap{display:flex;align-items:center;justify-content:space-between;height:72px}
 .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-family:'Space Grotesk',sans-serif;font-size:1.1rem}
-.logo img{height:46px;width:auto}
+.logo img{height:56px;width:auto}
+@media(max-width:760px){.logo img{height:44px}}
 .logo b{color:var(--gold)}
 .links{display:flex;gap:28px;font-size:.92rem;color:var(--muted)}
 .links a{transition:color .2s}.links a:hover{color:var(--gold)}
