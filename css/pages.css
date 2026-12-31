@@ -437,3 +437,19 @@ section.has-pose .wrap{position:relative}
 }
 .hero-me.half{filter:brightness(1.04)}
 @media (max-width:980px) and (orientation:portrait){.hero-me.half{top:calc(62vh - min(50vh,480px));height:min(50vh,480px);right:1vw}}
+
+/* phones held sideways: same arrangement as desktop, scaled down (2026-12-31) */
+@media (max-width:980px) and (orientation:landscape) and (max-height:600px){
+ .hero-scene .wrap{padding-right:52%}
+ .scene-tags{position:absolute;display:block;left:47%;width:27%;top:0;height:calc(100vh - 100px);margin:0;pointer-events:none}
+ .scene-tags .gtag{position:absolute;pointer-events:auto;animation:gtagFloat 6s ease-in-out infinite;padding:5px 9px 5px 5px;gap:6px;border-radius:11px;white-space:nowrap}
+ .scene-tags .gtag i{width:24px;height:24px;flex:0 0 24px;font-size:.75rem;border-radius:7px}
+ .scene-tags .gtag b{font-size:.68rem}.scene-tags .gtag small{font-size:.56rem}
+ .scene-tags .gtag.t1{top:2%;left:6%;right:auto}
+ .scene-tags .gtag.t2{top:22%;left:0;right:auto}
+ .scene-tags .gtag.t3{top:42%;left:-6%;right:auto}
+ .scene-tags .gtag.t4{top:62%;left:4%;right:auto}
+ .scene-tags .gtag.t5{top:82%;left:-2%;right:auto}
+ .hero-me.half{right:3vw}
+}
+@media (max-width:980px) and (orientation:landscape) and (max-height:600px){.hero-scene .eyebrow{font-size:.55rem;letter-spacing:.12em;white-space:nowrap}}
