@@ -406,3 +406,8 @@ section.has-pose .wrap{position:relative}
 .hero-me.half{bottom:0;top:auto;height:min(94%,900px);right:max(6vw,calc(50% - 560px));transform:none;-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent 100%);mask-image:linear-gradient(180deg,#000 82%,transparent 100%)}
 @media(max-width:980px){.hero-me.half{top:calc(62vh - min(54vh,520px));bottom:auto;height:min(54vh,520px);right:2vw;-webkit-mask-image:linear-gradient(180deg,#000 78%,transparent 100%);mask-image:linear-gradient(180deg,#000 78%,transparent 100%)}}
 @media(min-width:981px){.hero-scene .gtag.t2{left:-14%}.hero-scene .gtag.t3{top:43%;left:-24%;right:auto}.hero-scene .gtag.t4{top:58%;left:-10%}.hero-scene .gtag.t5{top:76%;left:-20%;right:auto}}
+
+/* hero: dusk sky with layered misty mountains, in place of the universe (2026-12-31) */
+.hero-scene .scene-bg{background:linear-gradient(90deg,rgba(2,12,40,.55) 0%,rgba(2,12,40,.28) 38%,rgba(2,12,40,0) 60%),linear-gradient(180deg,rgba(2,12,40,.35) 0%,rgba(2,12,40,0) 18%),url(/img/hero-dusk.jpg) center 40%/cover no-repeat,#3a3a8a!important}
+.hero-scene .scene-bg::before,.hero-scene .scene-bg::after,.hero-scene .stars2{display:none}
+@media(max-width:980px){.hero-scene .scene-bg{background:linear-gradient(180deg,rgba(2,12,40,.3) 0%,rgba(2,12,40,0) 20%,rgba(2,12,40,0) 50%,rgba(2,12,40,.55) 80%),url(/img/hero-dusk.jpg) 42% 30%/cover no-repeat,#3a3a8a!important}}
