@@ -417,3 +417,6 @@ section.has-pose .wrap{position:relative}
 @media(min-width:981px){.hero-scene .gtag.t1{top:14%;left:-6%}.hero-scene .gtag.t2{top:29%}}
 @media(max-width:980px){.hero-me.half{top:calc(62vh - min(46vh,450px));height:min(46vh,450px)}}
 @media(max-width:980px){.hero-scene .scene-bg{background-position:0 0,4% 30%!important;background-size:100% 100%,cover!important;background-color:#08204f!important}}
+
+/* smaller role icons (2026-12-31) */
+.role-img img.clip3d{width:62%;max-height:72%}
