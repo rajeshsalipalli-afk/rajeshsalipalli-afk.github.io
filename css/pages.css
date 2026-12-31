@@ -363,3 +363,10 @@ section.has-pose .wrap{position:relative}
 .msg.c{align-self:flex-start;background:rgba(255,255,255,.08);color:#e3e8f2;border-bottom-left-radius:4px}
 .msg.r{align-self:flex-end;background:linear-gradient(135deg,#2b5cff,#1d3fb8);color:#fff;border-bottom-right-radius:4px}
 @media(max-width:560px){.msg{max-width:88%}}
+
+/* hero: real photo over a city scene, scene fills the left too (2026-12-31) */
+.hero-scene .scene-bg{background-position:center center}
+.hero-scene .scene-bg::after{background:linear-gradient(90deg,rgba(2,25,69,.82) 0%,rgba(2,25,69,.55) 34%,rgba(2,25,69,.12) 56%,rgba(2,25,69,0) 70%),linear-gradient(0deg,#021945 0%,rgba(2,25,69,0) 24%),linear-gradient(180deg,rgba(2,25,69,.6) 0%,rgba(2,25,69,0) 18%)}
+.hero-me{position:absolute;right:max(2vw,calc(50% - 640px));bottom:0;height:min(88%,820px);width:auto;z-index:0;pointer-events:none;filter:drop-shadow(0 20px 40px rgba(0,0,0,.45)) brightness(1.04)}
+.hero-scene .wrap{z-index:1}
+@media(max-width:980px){.hero-me{top:calc(62vh - min(56vh,520px));bottom:auto;height:min(56vh,520px);right:50%;transform:translateX(62%)}}
