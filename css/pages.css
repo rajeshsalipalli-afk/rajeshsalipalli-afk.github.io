@@ -420,3 +420,20 @@ section.has-pose .wrap{position:relative}
 
 /* smaller role icons (2026-12-31) */
 .role-img img.clip3d{width:62%;max-height:72%}
+
+/* phones held sideways: text left, photo right, labels as a grid (2026-12-31) */
+@media (max-width:980px) and (orientation:landscape) and (max-height:600px){
+ .hero-scene{padding-top:78px}
+ .hero-scene .scene-bg{height:auto;bottom:0;background-position:0 0,30% 40%!important}
+ .hero-scene .wrap{min-height:0;padding-right:36%;text-align:left}
+ .hero-scene .wrap>div:first-child{text-align:left}
+ .hero-scene .eyebrow{font-size:.62rem}
+ .hero-scene h1{font-size:2.6rem}
+ .hero-scene .cta,.hero-scene .mini-stats{justify-content:flex-start}
+ .hero-me.half{top:64px;bottom:auto;height:calc(100vh - 64px);max-height:none;right:4vw;-webkit-mask-image:linear-gradient(180deg,#000 80%,transparent 100%);mask-image:linear-gradient(180deg,#000 80%,transparent 100%)}
+ .scene-tags{position:static;height:auto;top:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0 0;pointer-events:auto}
+ .scene-tags .gtag{position:static;animation:none}
+ .scene-tags .gtag.t5{grid-column:auto}
+}
+.hero-me.half{filter:brightness(1.04)}
+@media (max-width:980px) and (orientation:portrait){.hero-me.half{top:calc(62vh - min(50vh,480px));height:min(50vh,480px);right:1vw}}
