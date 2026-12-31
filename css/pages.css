@@ -401,3 +401,8 @@ section.has-pose .wrap{position:relative}
 @media(max-width:980px){.scroll-mouse{display:none}}
 .hero-scene .scene-bg{inset:-18% 0 -6% 0}
 .hero-scene .scene-bg,.hero-scene .stars2{-webkit-mask-image:linear-gradient(180deg,#000 55%,transparent 92%);mask-image:linear-gradient(180deg,#000 55%,transparent 92%)}
+
+/* half-length suit photo in the hero, bottom edge fades into the page (2026-12-31) */
+.hero-me.half{bottom:0;top:auto;height:min(94%,900px);right:max(6vw,calc(50% - 560px));transform:none;-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent 100%);mask-image:linear-gradient(180deg,#000 82%,transparent 100%)}
+@media(max-width:980px){.hero-me.half{top:calc(62vh - min(54vh,520px));bottom:auto;height:min(54vh,520px);right:2vw;-webkit-mask-image:linear-gradient(180deg,#000 78%,transparent 100%);mask-image:linear-gradient(180deg,#000 78%,transparent 100%)}}
+@media(min-width:981px){.hero-scene .gtag.t2{left:-14%}.hero-scene .gtag.t3{top:43%;left:-24%;right:auto}.hero-scene .gtag.t4{top:58%;left:-10%}.hero-scene .gtag.t5{top:76%;left:-20%;right:auto}}
