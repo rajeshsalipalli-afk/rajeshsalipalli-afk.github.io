@@ -237,7 +237,7 @@ section.has-pose .wrap{position:relative}
 @media (max-width:980px){.pose-cta{height:400px;margin:-180px 0 0}}
 /* hero 3D city scene (2026-12-30, user's reference) */
 .hero-scene{position:relative;overflow:hidden;isolation:isolate}
-.hero-scene .scene-bg{position:absolute;inset:0;z-index:-1;background:#021945 url(https://static.wixstatic.com/media/a72cd6_019de2d1fe144d4488aaaeb4c09ba991~mv2.jpg/v1/fill/w_1920,h_1080,q_85/hero-scene.jpg) 80% center/cover no-repeat}
+.hero-scene .scene-bg{position:absolute;inset:0;z-index:-1;background:#021945 url(https://static.wixstatic.com/media/a72cd6_f210b5b0f1ce4239babe571210f9e476~mv2.jpg/v1/fill/w_1920,h_1080,q_85/hero-city.jpg) 80% center/cover no-repeat}
 .hero-scene .scene-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#021945 0%,rgba(2,25,69,.92) 28%,rgba(2,25,69,.55) 48%,rgba(2,25,69,0) 68%),linear-gradient(0deg,#021945 0%,rgba(2,25,69,0) 22%),linear-gradient(180deg,rgba(2,25,69,.7) 0%,rgba(2,25,69,0) 18%)}
 .hero-scene .wrap{position:relative;min-height:calc(100vh - 170px)}
 .scene-tags{position:relative;height:100%;min-height:520px}
@@ -367,6 +367,6 @@ section.has-pose .wrap{position:relative}
 /* hero: real photo over a city scene, scene fills the left too (2026-12-31) */
 .hero-scene .scene-bg{background-position:center center}
 .hero-scene .scene-bg::after{background:linear-gradient(90deg,rgba(2,25,69,.82) 0%,rgba(2,25,69,.55) 34%,rgba(2,25,69,.12) 56%,rgba(2,25,69,0) 70%),linear-gradient(0deg,#021945 0%,rgba(2,25,69,0) 24%),linear-gradient(180deg,rgba(2,25,69,.6) 0%,rgba(2,25,69,0) 18%)}
-.hero-me{position:absolute;right:max(2vw,calc(50% - 640px));bottom:0;height:min(88%,820px);width:auto;z-index:0;pointer-events:none;filter:drop-shadow(0 20px 40px rgba(0,0,0,.45)) brightness(1.04)}
+.hero-me{position:absolute;right:max(2vw,calc(50% - 640px));bottom:0;height:min(84%,780px);width:auto;z-index:0;pointer-events:none;filter:drop-shadow(0 20px 40px rgba(0,0,0,.45)) brightness(1.04)}
 .hero-scene .wrap{z-index:1}
 @media(max-width:980px){.hero-me{top:calc(62vh - min(56vh,520px));bottom:auto;height:min(56vh,520px);right:50%;transform:translateX(62%)}}
