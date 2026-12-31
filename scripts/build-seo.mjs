@@ -82,7 +82,8 @@ const url = (loc, lastmod, image) => `  <url><loc>${esc(SITE + loc)}</loc><lastm
 write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${[url("/", changed("index.html"), SITE + "/og-banner.jpg"), url("/about.html", changed("about.html")), url("/contact.html", changed("contact.html")), url("/blog.html", changed("blog.html")),
-  ...readdirSync(join(root, "services")).sort().map((s) => url(`/services/${s}/`, changed(`services/${s}/index.html`))),
+  url("/services/", changed("services/index.html")), url("/why-choose-me/", changed("why-choose-me/index.html")),
+  ...readdirSync(join(root, "services"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort().map((s) => url(`/services/${s}/`, changed(`services/${s}/index.html`))),
   ...posts.map(({ post, seo }) => url(postPath(post.slug), (post.updatedISO || post.dateISO).slice(0, 10), seo.image))].join("\n")}
 </urlset>
 `);
